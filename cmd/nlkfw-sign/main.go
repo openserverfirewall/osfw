@@ -10,7 +10,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/updater"
+	"github.com/openserverfirewall/osfw/internal/updater"
 )
 
 func main() {

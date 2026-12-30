@@ -13,16 +13,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/advisory"
-	"github.com/openserverfw/osfw/internal/auditcheck"
-	"github.com/openserverfw/osfw/internal/core"
-	"github.com/openserverfw/osfw/internal/docker"
-	"github.com/openserverfw/osfw/internal/ipc"
-	"github.com/openserverfw/osfw/internal/malware"
-	"github.com/openserverfw/osfw/internal/policy"
-	"github.com/openserverfw/osfw/internal/reputation"
-	"github.com/openserverfw/osfw/internal/waap"
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/internal/advisory"
+	"github.com/openserverfirewall/osfw/internal/auditcheck"
+	"github.com/openserverfirewall/osfw/internal/core"
+	"github.com/openserverfirewall/osfw/internal/docker"
+	"github.com/openserverfirewall/osfw/internal/ipc"
+	"github.com/openserverfirewall/osfw/internal/malware"
+	"github.com/openserverfirewall/osfw/internal/policy"
+	"github.com/openserverfirewall/osfw/internal/reputation"
+	"github.com/openserverfirewall/osfw/internal/waap"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 //go:embed index.html

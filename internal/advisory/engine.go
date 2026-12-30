@@ -11,7 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/openserverfw/osfw/internal/inventory"
+	"github.com/openserverfirewall/osfw/internal/inventory"
 )
 
 const (

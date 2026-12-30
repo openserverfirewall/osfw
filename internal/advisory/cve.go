@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/openserverfw/osfw/internal/inventory"
+	"github.com/openserverfirewall/osfw/internal/inventory"
 )
 
 const DefaultMaxVulnerabilities = 20000

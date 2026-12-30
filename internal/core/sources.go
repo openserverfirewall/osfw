@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/advisory"
-	"github.com/openserverfw/osfw/internal/alert"
-	"github.com/openserverfw/osfw/internal/detect"
-	"github.com/openserverfw/osfw/internal/docker"
-	"github.com/openserverfw/osfw/internal/inventory"
-	"github.com/openserverfw/osfw/internal/logs"
-	linuxlogs "github.com/openserverfw/osfw/internal/logs/linux"
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/internal/advisory"
+	"github.com/openserverfirewall/osfw/internal/alert"
+	"github.com/openserverfirewall/osfw/internal/detect"
+	"github.com/openserverfirewall/osfw/internal/docker"
+	"github.com/openserverfirewall/osfw/internal/inventory"
+	"github.com/openserverfirewall/osfw/internal/logs"
+	linuxlogs "github.com/openserverfirewall/osfw/internal/logs/linux"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 var reAccessLogStatus = regexp.MustCompile(`"[^"]*"\s+(\d{3})\b`)

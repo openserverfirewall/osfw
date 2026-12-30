@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/advisory"
-	"github.com/openserverfw/osfw/internal/docker"
-	"github.com/openserverfw/osfw/internal/hardening"
-	"github.com/openserverfw/osfw/internal/policy"
+	"github.com/openserverfirewall/osfw/internal/advisory"
+	"github.com/openserverfirewall/osfw/internal/docker"
+	"github.com/openserverfirewall/osfw/internal/hardening"
+	"github.com/openserverfirewall/osfw/internal/policy"
 )
 
 // CheckResult captures one scored security control check and actionable remediation guidance.

@@ -8,14 +8,14 @@ import (
 	"sort"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/advisory"
-	"github.com/openserverfw/osfw/internal/correlate"
-	"github.com/openserverfw/osfw/internal/detect"
-	"github.com/openserverfw/osfw/internal/inventory"
-	linuxlogs "github.com/openserverfw/osfw/internal/logs/linux"
-	"github.com/openserverfw/osfw/internal/policy"
-	"github.com/openserverfw/osfw/internal/whitelist"
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/internal/advisory"
+	"github.com/openserverfirewall/osfw/internal/correlate"
+	"github.com/openserverfirewall/osfw/internal/detect"
+	"github.com/openserverfirewall/osfw/internal/inventory"
+	linuxlogs "github.com/openserverfirewall/osfw/internal/logs/linux"
+	"github.com/openserverfirewall/osfw/internal/policy"
+	"github.com/openserverfirewall/osfw/internal/whitelist"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 // ReplayFinding summarizes one IP that Shadow Mode would have banned.

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 // Scenario defines a CrowdSec-style leaky-bucket rule (pure data, safe for signed feed updates).

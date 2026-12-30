@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/docker"
-	"github.com/openserverfw/osfw/internal/policy"
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/internal/docker"
+	"github.com/openserverfirewall/osfw/internal/policy"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 func TestRenderNftRulesetWithDockerPreservesOutboundAndBlocksExternalIngress(t *testing.T) {

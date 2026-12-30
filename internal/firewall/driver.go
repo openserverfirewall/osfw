@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/netip"
 
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 // Driver is the OS-specific firewall enforcement contract (Linux nftables/CSF/K8s, Windows WFP).

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 var errNotFound = errors.New("not found")

@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/inventory"
-	"github.com/openserverfw/osfw/internal/updater"
+	"github.com/openserverfirewall/osfw/internal/inventory"
+	"github.com/openserverfirewall/osfw/internal/updater"
 )
 
 func TestCVEVersionRangeMatchingAndBackportHints(t *testing.T) {

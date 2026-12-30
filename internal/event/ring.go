@@ -3,7 +3,7 @@ package event
 import (
 	"sync"
 
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 // RingBuffer is a bounded FIFO queue for normalized SecurityEvents.

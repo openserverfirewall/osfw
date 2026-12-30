@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/whitelist"
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/internal/whitelist"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 func buildTestRoot(t *testing.T, now time.Time) (*TrustRoot, map[string]ed25519.PrivateKey) {

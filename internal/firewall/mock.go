@@ -5,7 +5,7 @@ import (
 	"net/netip"
 	"sync"
 
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 // MockDriver is a thread-safe in-memory Driver used by unit and integration tests.

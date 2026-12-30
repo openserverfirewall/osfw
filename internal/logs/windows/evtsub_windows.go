@@ -9,7 +9,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 const (

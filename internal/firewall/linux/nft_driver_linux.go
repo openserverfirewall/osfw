@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/openserverfw/osfw/internal/firewall"
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/internal/firewall"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 // NftDriver executes atomic nftables transactions strictly scoped to `table inet nlkfw`.

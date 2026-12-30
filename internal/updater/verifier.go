@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/whitelist"
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/internal/whitelist"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 func verifyBinaryManifestWithPayload(

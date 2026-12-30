@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/updater"
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/internal/updater"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 func TestEngineFeedRulesAndRateWindow(t *testing.T) {

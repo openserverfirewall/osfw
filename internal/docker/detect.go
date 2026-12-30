@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 var reDockerBridge = regexp.MustCompile(`^br-[0-9a-f]{12}$`)

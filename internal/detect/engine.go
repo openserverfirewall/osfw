@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/updater"
+	"github.com/openserverfirewall/osfw/internal/updater"
 )
 
 // Config tunes brute-force rate-window detection.

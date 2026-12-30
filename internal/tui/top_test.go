@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/advisory"
-	"github.com/openserverfw/osfw/internal/auditcheck"
-	"github.com/openserverfw/osfw/internal/correlate"
-	"github.com/openserverfw/osfw/internal/docker"
+	"github.com/openserverfirewall/osfw/internal/advisory"
+	"github.com/openserverfirewall/osfw/internal/auditcheck"
+	"github.com/openserverfirewall/osfw/internal/correlate"
+	"github.com/openserverfirewall/osfw/internal/docker"
 )
 
 func TestRenderFrameContainsAllSections(t *testing.T) {

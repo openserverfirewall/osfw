@@ -5,10 +5,10 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/openserverfw/osfw/internal/audit"
-	"github.com/openserverfw/osfw/internal/firewall"
-	"github.com/openserverfw/osfw/internal/policy"
-	"github.com/openserverfw/osfw/internal/store"
+	"github.com/openserverfirewall/osfw/internal/audit"
+	"github.com/openserverfirewall/osfw/internal/firewall"
+	"github.com/openserverfirewall/osfw/internal/policy"
+	"github.com/openserverfirewall/osfw/internal/store"
 )
 
 func TestDaemonReloadUpdatesDryRunAndWhitelist(t *testing.T) {

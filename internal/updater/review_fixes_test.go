@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/whitelist"
+	"github.com/openserverfirewall/osfw/internal/whitelist"
 )
 
 func TestReviewFixesUpdater(t *testing.T) {

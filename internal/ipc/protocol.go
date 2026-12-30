@@ -3,7 +3,7 @@ package ipc
 import (
 	"context"
 
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 const MaxFrameBytes = 1024 * 1024 // 1 MiB

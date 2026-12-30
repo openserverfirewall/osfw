@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 // ActionQueue serializes and deduplicates ban/unban operations onto a single FIFO worker.

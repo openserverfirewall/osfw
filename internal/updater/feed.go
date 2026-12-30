@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 const FeedSchema = "nlkfw.feed.v1"

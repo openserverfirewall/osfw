@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/updater"
+	"github.com/openserverfirewall/osfw/internal/updater"
 )
 
 const maxAdvisoryFeedBytes = 10 * 1024 * 1024 // 10 MiB

@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/openserverfw/osfw/internal/audit"
+	"github.com/openserverfirewall/osfw/internal/audit"
 )
 
 // Item represents one self-security integrity check for the OSFW binary and runtime files.

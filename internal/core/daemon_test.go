@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openserverfw/osfw/internal/audit"
-	"github.com/openserverfw/osfw/internal/firewall"
-	"github.com/openserverfw/osfw/internal/ipc"
-	"github.com/openserverfw/osfw/internal/policy"
-	"github.com/openserverfw/osfw/internal/store"
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/internal/audit"
+	"github.com/openserverfirewall/osfw/internal/firewall"
+	"github.com/openserverfirewall/osfw/internal/ipc"
+	"github.com/openserverfirewall/osfw/internal/policy"
+	"github.com/openserverfirewall/osfw/internal/store"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 func TestDaemonDeadMansSwitchRecoveryAfterRestart(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 func TestRingBufferFIFOAndOverflow(t *testing.T) {

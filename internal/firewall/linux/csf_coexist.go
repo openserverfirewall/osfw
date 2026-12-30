@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openserverfw/osfw/pkg/protocol"
+	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
 // CmdRunner executes a binary directly with arg array (never via shell).

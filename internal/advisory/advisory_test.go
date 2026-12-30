@@ -3,7 +3,7 @@ package advisory
 import (
 	"testing"
 
-	"github.com/openserverfw/osfw/internal/inventory"
+	"github.com/openserverfirewall/osfw/internal/inventory"
 )
 
 func TestEoLDetectionAndModernExploitSignatures(t *testing.T) {

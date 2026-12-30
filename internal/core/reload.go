@@ -7,9 +7,9 @@ import (
 	"net/netip"
 	"time"
 
-	linuxlogs "github.com/openserverfw/osfw/internal/logs/linux"
-	"github.com/openserverfw/osfw/internal/policy"
-	"github.com/openserverfw/osfw/internal/whitelist"
+	linuxlogs "github.com/openserverfirewall/osfw/internal/logs/linux"
+	"github.com/openserverfirewall/osfw/internal/policy"
+	"github.com/openserverfirewall/osfw/internal/whitelist"
 )
 
 // Reload atomically applies validated policy changes (dry_run, static/K8s whitelist entries)
