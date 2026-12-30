@@ -32,6 +32,7 @@ import (
 	linuxfw "github.com/openserverfirewall/osfw/internal/firewall/linux"
 	winfw "github.com/openserverfirewall/osfw/internal/firewall/windows"
 	"github.com/openserverfirewall/osfw/internal/hardening"
+	"github.com/openserverfirewall/osfw/internal/hub"
 	"github.com/openserverfirewall/osfw/internal/incident"
 	"github.com/openserverfirewall/osfw/internal/inventory"
 	"github.com/openserverfirewall/osfw/internal/ipc"
@@ -55,7 +56,7 @@ import (
 	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
-const Version = "1.2.5"
+const Version = "1.2.6"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -117,6 +118,8 @@ func main() {
 		err = cmdContainer(os.Args[2:])
 	case "incident":
 		err = cmdIncident(os.Args[2:])
+	case "hub":
+		err = cmdHub(os.Args[2:])
 	case "status":
 		err = cmdStatus(os.Args[2:])
 	case "top":
@@ -143,7 +146,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: osfw <version|discover|inventory|advisory|waap|malware|rbl|jails|modsec|sysctl|outbound|fim|persist|tls|mail|container|incident|self-check|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
+	fmt.Fprintln(os.Stderr, "usage: osfw <version|discover|inventory|advisory|waap|malware|rbl|jails|modsec|sysctl|outbound|fim|persist|tls|mail|container|incident|hub|self-check|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -1585,6 +1588,45 @@ func cmdIncident(args []string) error {
 	fmt.Printf("Incident Bundle Created: %s\n  SHA-256: %s\n  outbound=%d persist=%d exposed_ports=%d containers=%d audit_lines=%d\n",
 		sum.BundlePath, sum.BundleSHA256, sum.OutboundCount, sum.PersistCount, sum.ExposedCount, sum.ContainerCount, sum.AuditTailLines)
 	return nil
+}
+
+func cmdHub(args []string) error {
+	if len(args) < 1 || args[0] != "serve" {
+		return fmt.Errorf("usage: osfw hub serve --listen 127.0.0.1:9450 --token-sha256 <64-hex> [--tls-cert cert.pem --tls-key key.pem]")
+	}
+	fs := flag.NewFlagSet("hub serve", flag.ContinueOnError)
+	listen := fs.String("listen", "127.0.0.1:9450", "hub listen address (use TLS for non-loopback)")
+	tokenSHA := fs.String("token-sha256", "", "required 64-hex SHA-256 digest of hub bearer token")
+	tlsCert := fs.String("tls-cert", "", "optional TLS certificate PEM path")
+	tlsKey := fs.String("tls-key", "", "optional TLS private key PEM path")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if len(*tokenSHA) != 64 {
+		return fmt.Errorf("--token-sha256 must be a 64-character hex SHA-256 digest")
+	}
+	host, _, err := net.SplitHostPort(*listen)
+	if err != nil {
+		return err
+	}
+	ip := net.ParseIP(host)
+	isLoopback := host == "localhost" || (ip != nil && ip.IsLoopback())
+	if !isLoopback && (*tlsCert == "" || *tlsKey == "") {
+		return fmt.Errorf("refusing non-loopback hub without --tls-cert and --tls-key")
+	}
+	srv := &http.Server{
+		Addr:              *listen,
+		Handler:           hub.NewServer(hub.Config{TokenSHA256: *tokenSHA}).Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	fmt.Printf("OSFW Fleet Hub listening on %s (tls=%v)\n", *listen, *tlsCert != "")
+	if *tlsCert != "" && *tlsKey != "" {
+		return srv.ListenAndServeTLS(*tlsCert, *tlsKey)
+	}
+	return srv.ListenAndServe()
 }
 
 func cmdSelfCheck(args []string) error {

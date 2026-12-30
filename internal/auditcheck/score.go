@@ -8,7 +8,9 @@ import (
 	"github.com/openserverfirewall/osfw/internal/advisory"
 	"github.com/openserverfirewall/osfw/internal/docker"
 	"github.com/openserverfirewall/osfw/internal/hardening"
+	"github.com/openserverfirewall/osfw/internal/persist"
 	"github.com/openserverfirewall/osfw/internal/policy"
+	"github.com/openserverfirewall/osfw/internal/tlscheck"
 )
 
 // CheckResult captures one scored security control check and actionable remediation guidance.
@@ -226,6 +228,22 @@ func Evaluate(in Input) Report {
 		} else {
 			add(CheckResult{ID: "sysctl-" + sc.Key, Category: "os_hardening", Title: "Kernel " + sc.Key + "=" + sc.Current + " (weak)", Status: "warn", Points: 0, MaxPoints: 2,
 				Recommendation: sc.Recommendation, FixHint: sc.FixCmd})
+		}
+	}
+	if _, isLive := probe.(LiveProbe); isLive {
+		exposed := tlscheck.ScanLiveExposedPorts()
+		if len(exposed) == 0 {
+			add(CheckResult{ID: "net-exposed-db", Category: "os_hardening", Title: "No sensitive DB/cache/Docker API ports bound to wildcard", Status: "pass", Points: 5, MaxPoints: 5})
+		} else {
+			add(CheckResult{ID: "net-exposed-db", Category: "os_hardening", Title: "Sensitive database/cache/Docker port bound to public wildcard", Status: "fail", Points: 0, MaxPoints: 5,
+				Recommendation: "Run `osfw tls ports` and bind exposed services to 127.0.0.1 or restrict via firewall."})
+		}
+		pf := persist.ScanLive()
+		if len(pf) == 0 {
+			add(CheckResult{ID: "os-persist", Category: "os_hardening", Title: "No suspicious persistence or /tmp executables detected", Status: "pass", Points: 5, MaxPoints: 5})
+		} else {
+			add(CheckResult{ID: "os-persist", Category: "os_hardening", Title: "Suspicious persistence/staging artifact detected", Status: "fail", Points: 0, MaxPoints: 5,
+				Recommendation: "Run `osfw persist check` and review flagged cron/systemd/authorized_keys/temp files."})
 		}
 	}
 

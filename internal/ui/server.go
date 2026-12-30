@@ -15,12 +15,16 @@ import (
 
 	"github.com/openserverfirewall/osfw/internal/advisory"
 	"github.com/openserverfirewall/osfw/internal/auditcheck"
+	"github.com/openserverfirewall/osfw/internal/containercheck"
 	"github.com/openserverfirewall/osfw/internal/core"
 	"github.com/openserverfirewall/osfw/internal/docker"
 	"github.com/openserverfirewall/osfw/internal/ipc"
 	"github.com/openserverfirewall/osfw/internal/malware"
+	"github.com/openserverfirewall/osfw/internal/outbound"
+	"github.com/openserverfirewall/osfw/internal/persist"
 	"github.com/openserverfirewall/osfw/internal/policy"
 	"github.com/openserverfirewall/osfw/internal/reputation"
+	"github.com/openserverfirewall/osfw/internal/tlscheck"
 	"github.com/openserverfirewall/osfw/internal/waap"
 	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
@@ -129,7 +133,37 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/ui/api/malware", s.handleMalware)
 	mux.HandleFunc("/ui/api/rbl", s.handleRBL)
 	mux.HandleFunc("/ui/api/replay", s.handleReplay)
+	mux.HandleFunc("/ui/api/suite", s.handleSuite)
 	return mux
+}
+
+func (s *Server) handleSuite(w http.ResponseWriter, r *http.Request) {
+	if !s.guard(w, r) {
+		return
+	}
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	outFinds := outbound.ScanLive()
+	perFinds := persist.ScanLive()
+	expPorts := tlscheck.ScanLiveExposedPorts()
+	contFinds, hasDocker, contErr := containercheck.ScanLive(r.Context())
+	errMsg := ""
+	if contErr != nil {
+		errMsg = contErr.Error()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true,
+		"data": map[string]any{
+			"outbound":        outFinds,
+			"persist":         perFinds,
+			"exposed_ports":   expPorts,
+			"docker_detected": hasDocker,
+			"containers":      contFinds,
+			"container_error": errMsg,
+		},
+	})
 }
 
 func (s *Server) handleWAAP(w http.ResponseWriter, r *http.Request) {

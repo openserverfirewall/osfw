@@ -319,6 +319,10 @@ pre.out{margin:8px 0 0;padding:11px;border-radius:9px;background:var(--card-sub)
       <div class="card-head"><h3 class="card-title">Güvenlik Duruşu &amp; Kontroller</h3><span id="auditBadge" class="badge ok">—</span></div>
       <div id="checkList" class="muted">Kontroller yükleniyor...</div>
     </div>
+    <div class="card" style="margin-top:16px">
+      <div class="card-head"><h3 class="card-title">Birleşik Güvenlik Taraması (Outbound · Persist · Exposed Ports · Containers)</h3><button id="suiteBtn" class="btn primary">Taramayı Çalıştır</button></div>
+      <pre id="suiteOut" class="out muted">Canlı suite taramasını başlatmak için tıklayın (salt-okunur).</pre>
+    </div>
   </section>
 </main>
 
@@ -562,6 +566,10 @@ el('malwareBtn').onclick=async()=>{
 el('rblBtn').onclick=async()=>{
   try{const r=await api('/ui/api/rbl?ip='+encodeURIComponent(el('rblInput').value.trim()));el('rblOut').textContent=JSON.stringify(r.data,null,2);}
   catch(e){el('rblOut').textContent='Hata: '+e.message;}
+};
+el('suiteBtn').onclick=async()=>{
+  try{const r=await api('/ui/api/suite');el('suiteOut').textContent=JSON.stringify(r.data,null,2);}
+  catch(e){el('suiteOut').textContent='Hata: '+e.message;}
 };
 refresh();
 if(location.protocol!=='file:')setInterval(refresh,5000);
