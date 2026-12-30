@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 func TestIptablesLegacyDriverNeverFlushesAndUsesSwap(t *testing.T) {

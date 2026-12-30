@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/nlksoft/nlkfw/internal/firewall"
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/internal/firewall"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 // NftDriver executes atomic nftables transactions strictly scoped to `table inet nlkfw`.

@@ -5,7 +5,7 @@ import (
 	"net/netip"
 	"sync"
 
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 // MockDriver is a thread-safe in-memory Driver used by unit and integration tests.

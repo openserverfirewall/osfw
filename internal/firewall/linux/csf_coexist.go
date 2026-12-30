@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 // CmdRunner executes a binary directly with arg array (never via shell).

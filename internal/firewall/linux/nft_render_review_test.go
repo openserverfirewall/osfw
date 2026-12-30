@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nlksoft/nlkfw/internal/policy"
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/internal/policy"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 func TestNftReviewFixes(t *testing.T) {

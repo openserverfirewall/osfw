@@ -1,4 +1,4 @@
-module github.com/nlksoft/nlkfw
+module github.com/snowsoft/trustwall
 
 go 1.26.1
 

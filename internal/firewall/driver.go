@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/netip"
 
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 // Driver is the OS-specific firewall enforcement contract (Linux nftables/CSF/K8s, Windows WFP).

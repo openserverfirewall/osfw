@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/netip"
 
-	"github.com/nlksoft/nlkfw/internal/policy"
-	"github.com/nlksoft/nlkfw/internal/whitelist"
+	"github.com/snowsoft/trustwall/internal/policy"
+	"github.com/snowsoft/trustwall/internal/whitelist"
 )
 
 // Reload atomically applies validated policy changes (dry_run, static/K8s whitelist entries)

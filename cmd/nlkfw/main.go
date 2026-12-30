@@ -16,17 +16,17 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/nlksoft/nlkfw/internal/audit"
-	"github.com/nlksoft/nlkfw/internal/core"
-	"github.com/nlksoft/nlkfw/internal/firewall"
-	linuxfw "github.com/nlksoft/nlkfw/internal/firewall/linux"
-	winfw "github.com/nlksoft/nlkfw/internal/firewall/windows"
-	"github.com/nlksoft/nlkfw/internal/ipc"
-	"github.com/nlksoft/nlkfw/internal/osdetect"
-	"github.com/nlksoft/nlkfw/internal/policy"
-	"github.com/nlksoft/nlkfw/internal/store"
-	"github.com/nlksoft/nlkfw/internal/updater"
-	"github.com/nlksoft/nlkfw/internal/whitelist"
+	"github.com/snowsoft/trustwall/internal/audit"
+	"github.com/snowsoft/trustwall/internal/core"
+	"github.com/snowsoft/trustwall/internal/firewall"
+	linuxfw "github.com/snowsoft/trustwall/internal/firewall/linux"
+	winfw "github.com/snowsoft/trustwall/internal/firewall/windows"
+	"github.com/snowsoft/trustwall/internal/ipc"
+	"github.com/snowsoft/trustwall/internal/osdetect"
+	"github.com/snowsoft/trustwall/internal/policy"
+	"github.com/snowsoft/trustwall/internal/store"
+	"github.com/snowsoft/trustwall/internal/updater"
+	"github.com/snowsoft/trustwall/internal/whitelist"
 )
 
 const Version = "0.1.0"

@@ -9,17 +9,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nlksoft/nlkfw/internal/audit"
-	"github.com/nlksoft/nlkfw/internal/correlate"
-	"github.com/nlksoft/nlkfw/internal/detect"
-	"github.com/nlksoft/nlkfw/internal/event"
-	"github.com/nlksoft/nlkfw/internal/firewall"
-	"github.com/nlksoft/nlkfw/internal/ipc"
-	linuxlogs "github.com/nlksoft/nlkfw/internal/logs/linux"
-	"github.com/nlksoft/nlkfw/internal/policy"
-	"github.com/nlksoft/nlkfw/internal/store"
-	"github.com/nlksoft/nlkfw/internal/whitelist"
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/internal/audit"
+	"github.com/snowsoft/trustwall/internal/correlate"
+	"github.com/snowsoft/trustwall/internal/detect"
+	"github.com/snowsoft/trustwall/internal/event"
+	"github.com/snowsoft/trustwall/internal/firewall"
+	"github.com/snowsoft/trustwall/internal/ipc"
+	linuxlogs "github.com/snowsoft/trustwall/internal/logs/linux"
+	"github.com/snowsoft/trustwall/internal/policy"
+	"github.com/snowsoft/trustwall/internal/store"
+	"github.com/snowsoft/trustwall/internal/whitelist"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 // Expirer is optionally implemented by drivers with userspace TTL tracking (e.g. Windows).

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 var errNotFound = errors.New("not found")

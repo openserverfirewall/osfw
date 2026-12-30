@@ -4,7 +4,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 func TestRingBufferFIFOAndOverflow(t *testing.T) {

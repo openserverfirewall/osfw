@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nlksoft/nlkfw/internal/audit"
-	"github.com/nlksoft/nlkfw/internal/firewall"
-	"github.com/nlksoft/nlkfw/internal/ipc"
-	"github.com/nlksoft/nlkfw/internal/policy"
-	"github.com/nlksoft/nlkfw/internal/store"
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/internal/audit"
+	"github.com/snowsoft/trustwall/internal/firewall"
+	"github.com/snowsoft/trustwall/internal/ipc"
+	"github.com/snowsoft/trustwall/internal/policy"
+	"github.com/snowsoft/trustwall/internal/store"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 func TestDaemonDeadMansSwitchRecoveryAfterRestart(t *testing.T) {

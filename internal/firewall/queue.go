@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 // ActionQueue serializes and deduplicates ban/unban operations onto a single FIFO worker.

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nlksoft/nlkfw/internal/policy"
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/internal/policy"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 var reSafeSetName = regexp.MustCompile(`^[a-z0-9_]+$`)

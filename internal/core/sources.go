@@ -4,9 +4,9 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/nlksoft/nlkfw/internal/detect"
-	"github.com/nlksoft/nlkfw/internal/logs"
-	linuxlogs "github.com/nlksoft/nlkfw/internal/logs/linux"
+	"github.com/snowsoft/trustwall/internal/detect"
+	"github.com/snowsoft/trustwall/internal/logs"
+	linuxlogs "github.com/snowsoft/trustwall/internal/logs/linux"
 )
 
 // LogSourceSpec describes a file-backed security log source tailed by the daemon.

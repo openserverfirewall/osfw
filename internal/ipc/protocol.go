@@ -3,7 +3,7 @@ package ipc
 import (
 	"context"
 
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 const MaxFrameBytes = 1024 * 1024 // 1 MiB

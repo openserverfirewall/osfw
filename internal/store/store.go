@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 const CurrentSchema = "nlkfw.state.v1"

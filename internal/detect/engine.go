@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nlksoft/nlkfw/internal/updater"
+	"github.com/snowsoft/trustwall/internal/updater"
 )
 
 // Config tunes brute-force rate-window detection.

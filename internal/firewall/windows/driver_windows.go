@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nlksoft/nlkfw/internal/firewall"
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/internal/firewall"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 // CmdRunner executes netsh directly with an argument slice (no shell).

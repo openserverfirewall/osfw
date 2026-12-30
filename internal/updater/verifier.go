@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nlksoft/nlkfw/internal/whitelist"
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/internal/whitelist"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 func verifyBinaryManifestWithPayload(

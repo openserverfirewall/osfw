@@ -7,8 +7,8 @@ import (
 	"errors"
 	"net/netip"
 
-	"github.com/nlksoft/nlkfw/internal/firewall"
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/internal/firewall"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 type CmdRunner func(ctx context.Context, bin string, args ...string) (string, error)

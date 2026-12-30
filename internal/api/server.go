@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nlksoft/nlkfw/internal/ipc"
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/internal/ipc"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 const maxBodyBytes = 1024 * 1024 // 1 MiB

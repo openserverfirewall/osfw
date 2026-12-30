@@ -1,4 +1,4 @@
-# nlkfw
+# TrustWall (`nlkfw`)
 
 **Cross-platform (Linux & Windows Server), open-source (`Apache-2.0`), supply-chain-hardened stateful firewall & IPS inspired by ConfigServer Security & Firewall (CSF).**
 

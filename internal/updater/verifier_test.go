@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nlksoft/nlkfw/internal/whitelist"
-	"github.com/nlksoft/nlkfw/pkg/protocol"
+	"github.com/snowsoft/trustwall/internal/whitelist"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
 func buildTestRoot(t *testing.T, now time.Time) (*TrustRoot, map[string]ed25519.PrivateKey) {
