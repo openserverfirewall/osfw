@@ -1,356 +1,525 @@
 <!doctype html>
-<html lang="tr" data-theme="light">
+<html lang="tr" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Open Server Firewall (OSFW) — Technical Security Manual &amp; WAAP</title>
-<meta name="description" content="Apache-2.0, zero-dependency Go firewall, IPS, Docker/K8s guard, FIM, TLS/mail auditor & self-hosted WAAP for Linux and Windows Server.">
+<title>OSFW Workbench — Interactive Firewall &amp; Security Operations</title>
+<meta name="description" content="Open Server Firewall (OSFW): interactive WebGL 3D defense hall, live browser CLI simulator, OS package builder (.deb/.rpm/.exe), OpenAPI 3.1 explorer & Apache-2.0 documentation.">
 <link rel="icon" type="image/svg+xml" href="/osfw-logo.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}
 </script>
 <style>
 :root{
-  --paper:#f2efe9;
-  --sheet:#faf8f4;
-  --ink:#141413;
-  --ink-2:#34332f;
-  --muted:#5a5851;
-  --rule:#1c1c1a;
-  --rule-soft:#cbc6bb;
-  --signal:#d9381e;
-  --signal-hover:#b62b14;
-  --signal-soft:rgba(217,56,30,.09);
-  --ok:#0f6a44;
-  --ok-soft:rgba(15,106,68,.09);
-  --warn:#9a5b08;
-  --code-bg:#141413;
-  --code-fg:#f2efe9;
-  --serif:"Instrument Serif",Georgia,"Times New Roman",serif;
-  --sans:"IBM Plex Sans",system-ui,-apple-system,sans-serif;
+  --bg:#090b0f;
+  --panel:#0f131a;
+  --panel2:#151a24;
+  --line:#222936;
+  --line2:#313b4e;
+  --fg:#e6edf5;
+  --muted:#8b97aa;
+  --dim:#5f6b7e;
+  --amber:#f59e0b;
+  --amber-soft:rgba(245,158,11,.13);
+  --ok:#10b981;
+  --ok-soft:rgba(16,185,129,.12);
+  --bad:#f43f5e;
+  --bad-soft:rgba(244,63,94,.12);
+  --sky:#38bdf8;
+  --sky-soft:rgba(56,189,248,.12);
+  --sans:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
 }
-[data-theme="dark"]{
-  --paper:#0d0d0c;
-  --sheet:#151513;
-  --ink:#ebe8e1;
-  --ink-2:#c7c3ba;
-  --muted:#959086;
-  --rule:#3f3e38;
-  --rule-soft:#292824;
-  --signal:#f05a3e;
-  --signal-hover:#ff7459;
-  --signal-soft:rgba(240,90,62,.14);
-  --ok:#34b97c;
-  --ok-soft:rgba(52,185,124,.12);
-  --warn:#e5a93b;
-  --code-bg:#080807;
-  --code-fg:#ebe8e1;
+[data-theme="light"]{
+  --bg:#f2f4f7;
+  --panel:#ffffff;
+  --panel2:#e9edf3;
+  --line:#d5dce6;
+  --line2:#bac5d4;
+  --fg:#111827;
+  --muted:#4b5563;
+  --dim:#6b7280;
+  --amber:#b45309;
+  --amber-soft:rgba(180,83,9,.1);
+  --ok:#047857;
+  --ok-soft:rgba(4,120,87,.1);
+  --bad:#be123c;
+  --bad-soft:rgba(190,18,60,.09);
+  --sky:#0369a1;
+  --sky-soft:rgba(3,105,161,.1);
 }
 *{box-sizing:border-box}
 .theme-switching *,.theme-switching *::before,.theme-switching *::after{transition:none!important}
-html{scroll-behavior:smooth;overflow-x:clip}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.58;-webkit-font-smoothing:antialiased;overflow-x:clip}
+html,body{margin:0;padding:0;height:100%;width:100%;overflow:hidden;background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;-webkit-font-smoothing:antialiased}
 a{color:inherit}
-button{font-family:inherit}
+button,input,select{font-family:inherit}
 code,pre{font-family:var(--mono)}
-.hero-split>*,.ledger-row>*,.cons-split>*,.docs-grid>*,.foot-cols>*{min-width:0}
 
-.container{max-width:1340px;margin:0 auto;padding:0 28px}
+/* Full-Viewport App Shell (Top Bar + Left Rail + Workspace + Bottom Status Bar) */
+.shell{display:grid;grid-template-rows:46px 1fr 28px;height:100dvh;width:100vw;overflow:hidden}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+.tb-left{display:flex;align-items:center;gap:10px;min-width:0}
+.tb-brand{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-weight:700;font-size:13px;text-decoration:none;white-space:nowrap}
+.tb-brand .dot{width:8px;height:8px;border-radius:2px;background:var(--amber);display:inline-block}
+.tb-sep{color:var(--dim);font-family:var(--mono)}
+.tb-crumb{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-center{flex:1;max-width:420px;display:flex;justify-content:center}
+.cmdk-trigger{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--muted);font-family:var(--mono);font-size:11.5px;cursor:pointer}
+.cmdk-trigger:hover{border-color:var(--line2);color:var(--fg)}
+.kbd{font-family:var(--mono);font-size:10px;padding:1px 5px;border-radius:4px;border:1px solid var(--line2);background:var(--panel2);color:var(--muted)}
+.tb-right{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.tb-btn{font-family:var(--mono);font-size:11px;font-weight:600;padding:5px 9px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--fg);cursor:pointer;text-decoration:none;white-space:nowrap}
+.tb-btn:hover{border-color:var(--amber);color:var(--amber)}
 
-/* Top Edition Masthead */
-header.masthead{position:sticky;top:0;z-index:40;background:var(--paper);border-bottom:1px solid var(--rule)}
-.mast-inner{max-width:1340px;margin:0 auto;padding:0 28px;height:62px;display:flex;align-items:center;justify-content:space-between;gap:18px}
-.mast-brand{display:flex;align-items:baseline;gap:10px;text-decoration:none;white-space:nowrap}
-.mast-brand strong{font-family:var(--mono);font-size:1.05rem;font-weight:700;letter-spacing:-.02em}
-.mast-brand sup{font-family:var(--mono);font-size:.6rem;color:var(--signal);font-weight:700}
-.mast-ver{font-family:var(--mono);font-size:10.5px;font-weight:600;color:var(--muted);border:1px solid var(--rule-soft);padding:2px 6px}
-.mast-nav{display:flex;align-items:center;gap:20px;flex-shrink:0}
-.mast-nav a{position:relative;text-decoration:none;font-family:var(--mono);font-size:11.5px;font-weight:600;letter-spacing:.04em;color:var(--muted);padding:4px 0;white-space:nowrap;transition:color .15s}
-.mast-nav a .idx{color:var(--signal);margin-right:4px;font-weight:700}
-.mast-nav a:hover,.mast-nav a.active{color:var(--ink)}
-.mast-nav a.active::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--signal)}
-.mast-tools{display:flex;align-items:center;gap:8px;flex-shrink:0}
-.m-ctl{font-family:var(--mono);font-size:11px;font-weight:600;background:transparent;color:var(--ink);border:1px solid var(--rule-soft);padding:6px 10px;cursor:pointer;text-decoration:none;white-space:nowrap;transition:all .15s}
-.m-ctl:hover{border-color:var(--rule);background:var(--sheet)}
-.m-ctl.solid{background:var(--ink);color:var(--paper);border-color:var(--ink)}
-.m-ctl.solid:hover{background:var(--signal);border-color:var(--signal);color:#fff}
-.menu-btn{display:none;background:transparent;border:1px solid var(--rule);color:var(--ink);padding:6px 10px;font-family:var(--mono);font-size:11px;font-weight:700;cursor:pointer}
-.drawer{display:none;border-top:1px solid var(--rule);background:var(--sheet);padding:14px 20px 18px}
-.drawer.open{display:block}
-.drawer a{display:block;font-family:var(--mono);font-size:13px;font-weight:600;padding:10px 0;border-bottom:1px solid var(--rule-soft);text-decoration:none}
-.drawer a .idx{color:var(--signal);margin-right:8px}
-.drawer-tools{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.body-grid{display:grid;grid-template-columns:68px 1fr;min-height:0;min-width:0;overflow:hidden}
+.rail{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:4px;overflow:hidden}
+.rail-btn{width:54px;height:52px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-family:var(--mono);font-size:9px;font-weight:600;letter-spacing:.02em;padding:0;transition:background .15s,color .15s}
+.rail-btn svg{width:19px;height:19px}
+.rail-btn:hover{background:var(--panel2);color:var(--fg)}
+.rail-btn.active{background:var(--amber-soft);color:var(--amber);border-color:rgba(245,158,11,.35)}
+.rail-spacer{flex:1}
 
-/* Broadsheet Hero */
-.hero-top{border-bottom:1px solid var(--rule);padding:44px 0 34px;background:var(--paper)}
-.hero-kicker{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:18px}
-.hero-kicker .live-dot{display:inline-flex;align-items:center;gap:7px;color:var(--ink);font-weight:600}
-.hero-kicker .live-dot::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--signal)}
-.hero-title{margin:0;font-family:var(--serif);font-size:clamp(3.1rem,7.2vw,5.8rem);font-weight:400;line-height:.98;letter-spacing:-.03em;color:var(--ink);max-width:1180px}
-.hero-title em{font-style:italic;color:var(--signal)}
+/* Workspace Pane */
+.workspace{position:relative;min-height:0;min-width:0;overflow:hidden;background:var(--bg)}
+.view{position:absolute;inset:0;display:none;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.view.active{display:block}
+.view.full{overflow:hidden}
 
-/* 2-Col Ruled Hero Split (Spec Sheet Left + Live 3D Oscilloscope Right) */
-.hero-split-wrap{border-bottom:1px solid var(--rule);background:var(--sheet)}
-.hero-split{max-width:1340px;margin:0 auto;display:grid;grid-template-columns:420px 1fr;border-left:1px solid var(--rule);border-right:1px solid var(--rule)}
-.spec-col{padding:32px 28px;border-right:1px solid var(--rule);display:flex;flex-direction:column;justify-content:space-between;gap:28px}
-.spec-col p.lead{margin:0 0 22px;font-size:15.5px;line-height:1.62;color:var(--ink-2)}
-.cta-pair{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px}
-.btn-sq{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 18px;font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;text-decoration:none;border:1px solid var(--rule);background:transparent;color:var(--ink);cursor:pointer;transition:all .15s}
-.btn-sq:hover{background:var(--paper);border-color:var(--signal);color:var(--signal)}
-.btn-sq.primary{background:var(--signal);border-color:var(--signal);color:#fff}
-.btn-sq.primary:hover{background:var(--signal-hover);border-color:var(--signal-hover);color:#fff}
-.cmd-line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;background:var(--code-bg);color:var(--code-fg);font-size:12px;border:1px solid var(--rule)}
-.cmd-line code{overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.45}
-.cmd-line code .prompt{color:#f05a3e;margin-right:6px}
-.cp{flex-shrink:0;font-family:var(--mono);font-size:10.5px;font-weight:700;text-transform:uppercase;padding:4px 8px;background:transparent;border:1px solid rgba(255,255,255,.28);color:#fff;cursor:pointer}
-.cp:hover{background:#fff;color:#141413}
-.spec-ledger{border-top:1px solid var(--rule);margin-top:6px}
-.spec-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--rule-soft);font-family:var(--mono);font-size:11px}
-.spec-row .k{color:var(--muted);text-transform:uppercase}
-.spec-row .v{font-weight:700;color:var(--ink);text-align:right}
+/* Bottom Status Bar (tmux / VS Code style) */
+.statusbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 12px;background:var(--panel);border-top:1px solid var(--line);font-family:var(--mono);font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.sb-left,.sb-right{display:flex;align-items:center;gap:14px;min-width:0;overflow:hidden}
+.sb-ok{color:var(--ok);font-weight:600}
+.sb-bad{color:var(--bad);font-weight:600}
+.sb-link{color:var(--fg);text-decoration:none;font-weight:600}
+.sb-link:hover{color:var(--amber)}
 
-/* Live 3D Viewport Framed Like Precision Hardware Instrument */
-.viewport-col{position:relative;background:#040811;display:flex;flex-direction:column;min-height:470px}
-.vp-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-bottom:1px solid #262933;background:#0a0e17;flex-wrap:wrap}
-.vp-tag{font-family:var(--mono);font-size:10.5px;font-weight:600;color:#cbd5e1;display:flex;align-items:center;gap:8px}
-.vp-tag::before{content:"";width:7px;height:7px;border-radius:50%;background:#f05a3e}
-.vp-btns{display:flex;gap:4px;flex-wrap:wrap}
-.f-btn{font-family:var(--mono);font-size:10px;font-weight:600;text-transform:uppercase;padding:4px 8px;border:1px solid #333a4a;background:transparent;color:#94a3b8;cursor:pointer;transition:all .15s}
-.f-btn:hover{color:#fff;border-color:#94a3b8}
-.f-btn.active{background:#f05a3e;border-color:#f05a3e;color:#fff}
-.fortress-stage{position:relative;flex:1;min-height:410px;width:100%;cursor:grab;touch-action:none;user-select:none}
-.fortress-stage:active{cursor:grabbing}
-.fortress-stage canvas{display:block;width:100%;height:100%}
-.vp-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 14px;border-top:1px solid #262933;background:#0a0e17;font-family:var(--mono);font-size:10.5px;color:#94a3b8;flex-wrap:wrap}
-.vp-stats{display:flex;gap:16px;flex-wrap:wrap}
-.vp-stats b.bad{color:#fb7185}
-.vp-stats b.ok{color:#34b97c}
+/* VIEW 1: LIVE 3D COCKPIT */
+.cockpit{position:relative;width:100%;height:100%;background:#040811;overflow:hidden}
+.cockpit canvas{display:block;width:100%;height:100%}
+.float-card{position:absolute;z-index:10;background:rgba(9,13,22,.78);border:1px solid rgba(148,163,184,.2);backdrop-filter:blur(12px);border-radius:10px;color:#e6edf5}
+.fc-tl{top:14px;left:14px;padding:12px 14px;max-width:320px}
+.fc-eye{font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#f59e0b;margin-bottom:4px}
+.fc-tl h1{margin:0 0 4px;font-size:18px;font-weight:700;letter-spacing:-.02em;color:#fff}
+.fc-tl p{margin:0;font-size:12px;color:#94a3b8;line-height:1.45}
+.fc-tr{top:14px;right:14px;padding:8px;display:flex;gap:4px;flex-wrap:wrap;max-width:440px}
+.f-btn{font-family:var(--mono);font-size:10px;font-weight:600;padding:5px 9px;border-radius:6px;border:1px solid rgba(148,163,184,.22);background:rgba(15,23,42,.72);color:#cbd5e1;cursor:pointer;text-transform:uppercase}
+.f-btn:hover{border-color:#f59e0b;color:#fff}
+.f-btn.active{background:#f59e0b;border-color:#f59e0b;color:#090b0f;font-weight:700}
+.fc-br{right:14px;bottom:14px;width:296px;max-height:215px;overflow:hidden;display:flex;flex-direction:column}
+.fc-br-hd{padding:7px 10px;border-bottom:1px solid rgba(148,163,184,.16);display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;font-weight:700;color:#cbd5e1}
+.feed-list{padding:6px 8px;display:grid;gap:4px;font-family:var(--mono);font-size:10px;overflow:hidden}
+.feed-item{display:flex;justify-content:space-between;gap:6px;padding:4px 6px;border-radius:5px;background:rgba(15,23,42,.55);white-space:nowrap}
+.feed-item .ip{color:#e2e8f0}
+.feed-item .act-drop{color:#fb7185;font-weight:700}
+.feed-item .act-ok{color:#34d399;font-weight:700}
+.fc-bl{left:14px;bottom:14px;padding:8px 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cta-mini{font-family:var(--mono);font-size:10.5px;font-weight:700;padding:6px 11px;border-radius:6px;border:1px solid rgba(148,163,184,.25);background:rgba(15,23,42,.75);color:#fff;cursor:pointer;text-decoration:none}
+.cta-mini.amb{background:#f59e0b;border-color:#f59e0b;color:#090b0f}
 
-/* Swiss Section Header */
-.sec{border-bottom:1px solid var(--rule);padding:68px 0}
-.sec.alt{background:var(--sheet)}
-.sec-hd{display:grid;grid-template-columns:220px 1fr;gap:24px;align-items:baseline;margin-bottom:36px;padding-bottom:16px;border-bottom:1px solid var(--rule)}
-.sec-num{font-family:var(--mono);font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--signal)}
-.sec-hd h2{margin:0;font-family:var(--serif);font-size:clamp(2.1rem,4vw,3.3rem);font-weight:400;line-height:1.02;letter-spacing:-.025em;color:var(--ink)}
-.sec-hd h2 em{font-style:italic;color:var(--signal)}
+/* VIEW 2: INTERACTIVE BROWSER TERMINAL */
+.term-layout{display:grid;grid-template-rows:auto 1fr auto;height:100%;background:#07090d;color:#e6edf5}
+.term-chips{display:flex;gap:6px;padding:10px 16px;border-bottom:1px solid #1e2430;background:#0c1017;flex-wrap:wrap;align-items:center}
+.t-chip{font-family:var(--mono);font-size:11px;padding:4px 9px;border-radius:5px;border:1px solid #2b3446;background:#131924;color:#cbd5e1;cursor:pointer}
+.t-chip:hover{border-color:#f59e0b;color:#f59e0b}
+.term-out{padding:16px 20px;overflow-y:auto;font-family:var(--mono);font-size:12.5px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.term-line{margin-bottom:10px}
+.term-prompt{color:#f59e0b;font-weight:700}
+.term-ok{color:#34d399}
+.term-warn{color:#fbbf24}
+.term-bad{color:#fb7185}
+.term-dim{color:#6b7280}
+.term-input-row{display:flex;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid #1e2430;background:#0c1017}
+.term-input{flex:1;background:transparent;border:none;outline:none;color:#f8fafc;font-family:var(--mono);font-size:13px}
 
-/* Numbered Swiss Capability Ledger (Replaces Generic 2x2 Cards!) */
-.ledger{border-top:1px solid var(--rule)}
-.ledger-row{display:grid;grid-template-columns:68px 260px 1fr 130px;gap:20px;align-items:baseline;padding:20px 8px;border-bottom:1px solid var(--rule-soft);transition:background .15s}
-.ledger-row:hover{background:var(--signal-soft)}
-.ledger-row .l-idx{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--signal)}
-.ledger-row .l-name{font-family:var(--sans);font-size:15.5px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
-.ledger-row .l-desc{font-size:14px;color:var(--muted);line-height:1.55}
-.ledger-row .l-tag{font-family:var(--mono);font-size:10.5px;font-weight:700;text-align:right;text-transform:uppercase;color:var(--ink-2);border:1px solid var(--rule-soft);padding:3px 7px;justify-self:end}
+/* Shared Inner Panel Views */
+.pad{padding:24px 28px;max-width:1180px;margin:0 auto}
+.p-head{margin-bottom:20px}
+.p-eye{font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);margin-bottom:6px}
+.p-head h2{margin:0 0 6px;font-size:24px;font-weight:700;letter-spacing:-.025em}
+.p-head p{margin:0;color:var(--muted);font-size:13.5px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.pill{font-family:var(--mono);font-size:11px;font-weight:600;padding:6px 11px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--muted);cursor:pointer}
+.pill:hover{color:var(--fg);border-color:var(--line2)}
+.pill.active{background:var(--amber);border-color:var(--amber);color:#090b0f;font-weight:700}
+pre.code{margin:0;padding:14px 16px;border-radius:8px;background:#07090d;color:#e6edf5;border:1px solid #1e2430;font-size:12px;line-height:1.65;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.btn-action{font-family:var(--mono);font-size:11.5px;font-weight:700;padding:8px 14px;border-radius:7px;border:1px solid var(--line2);background:var(--panel2);color:var(--fg);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn-action:hover{border-color:var(--amber);color:var(--amber)}
+.btn-action.pri{background:var(--amber);border-color:var(--amber);color:#090b0f}
+.gate-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:7px;border:1px solid var(--line);background:var(--bg);margin-bottom:8px;font-family:var(--mono);font-size:11.5px}
+.badge{font-family:var(--mono);font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px}
+.b-ok{background:var(--ok-soft);color:var(--ok)}
+.b-warn{background:var(--amber-soft);color:var(--amber)}
+.b-bad{background:var(--bad-soft);color:var(--bad)}
+.b-sky{background:var(--sky-soft);color:var(--sky)}
 
-/* Live Packet Trace Matrix (Brutalist Terminal Sheet) */
-.trace-wrap{border:1px solid var(--rule);background:var(--code-bg);color:var(--code-fg)}
-.trace-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid #2e2d28;flex-wrap:wrap}
-.trace-tabs{display:flex;gap:6px;flex-wrap:wrap}
-.sim-tab{font-family:var(--mono);font-size:11px;font-weight:600;padding:5px 10px;border:1px solid #3f3e38;background:transparent;color:#a8a29e;cursor:pointer;text-transform:uppercase}
-.sim-tab:hover{color:#fff;border-color:#a8a29e}
-.sim-tab.active{background:var(--signal);border-color:var(--signal);color:#fff}
-.trace-body{padding:20px}
-.trace-req{font-family:var(--mono);font-size:12px;color:#fbbf24;padding-bottom:14px;border-bottom:1px dashed #3f3e38;margin-bottom:14px;overflow-wrap:anywhere;white-space:pre-wrap}
-.trace-gates{display:grid;gap:8px;margin-bottom:16px}
-.t-gate{display:grid;grid-template-columns:180px 1fr 78px;gap:12px;align-items:center;padding:8px 10px;border:1px solid #2a2925;background:#1a1a18;font-family:var(--mono);font-size:11.5px}
-.t-gate .gn{color:#f2efe9;font-weight:600}
-.t-gate .gd{color:#a8a29e}
-.t-gate .gs{text-align:center;padding:2px 6px;font-size:10px;font-weight:700}
-.gs.st-pass{color:#34b97c;border:1px solid #34b97c}
-.gs.st-warn{color:#fbbf24;border:1px solid #fbbf24}
-.gs.st-drop{color:#f05a3e;border:1px solid #f05a3e}
-.gs.st-guard{color:#93c5fd;border:1px solid #93c5fd}
-.trace-out{font-family:var(--mono);font-size:12px;line-height:1.65;color:#e7e5e0;padding:12px 14px;border-left:3px solid var(--signal);background:#0c0c0b;white-space:pre-wrap;overflow-wrap:anywhere}
-.trace-out.is-allow{border-left-color:#34b97c}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.tbl th,.tbl td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left}
+.tbl th{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.tbl tr:last-child td{border-bottom:none}
 
-/* Consolidation Split Sheet */
-.cons-split{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--rule)}
-.cons-pane{padding:26px;border-right:1px solid var(--rule)}
-.cons-pane:last-child{border-right:none;background:var(--ok-soft)}
-.cons-pane.old{background:var(--signal-soft)}
-.cons-pane h3{margin:0 0 16px;font-family:var(--mono);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;display:flex;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid var(--rule)}
-.cons-pane ul{margin:0;padding:0;list-style:none}
-.cons-pane li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--rule-soft);font-size:13.5px}
-.cons-pane li:last-child{border-bottom:none}
-.cons-pane li code{font-size:11px;color:var(--muted)}
+/* Ctrl+K Command Palette Modal */
+.modal-bg{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:none;align-items:flex-start;justify-content:center;padding-top:12vh}
+.modal-bg.open{display:flex}
+.palette{width:min(560px,92vw);background:var(--panel);border:1px solid var(--line2);border-radius:12px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.6)}
+.palette input{width:100%;padding:14px 16px;background:transparent;border:none;border-bottom:1px solid var(--line);color:var(--fg);font-family:var(--mono);font-size:13.5px;outline:none}
+.pal-list{max-height:320px;overflow-y:auto;padding:6px}
+.pal-item{width:100%;display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:7px;border:none;background:transparent;color:var(--fg);font-family:var(--mono);font-size:12px;cursor:pointer;text-align:left}
+.pal-item:hover{background:var(--amber-soft);color:var(--amber)}
+.pal-item span.grp{font-size:10px;color:var(--dim)}
 
-/* Tables */
-.tbl-wrap{overflow-x:auto;border:1px solid var(--rule);background:var(--sheet)}
-table{width:100%;border-collapse:collapse;font-size:13.5px}
-th,td{padding:12px 16px;border-bottom:1px solid var(--rule-soft);text-align:left}
-th{font-family:var(--mono);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;background:var(--paper);border-bottom:1px solid var(--rule)}
-tr:last-child td{border-bottom:none}
-.col-osfw{background:var(--ok-soft);font-weight:700}
-th.col-osfw{background:var(--ink);color:var(--paper)}
-.c-ok{color:var(--ok);font-weight:700}
-.c-warn{color:var(--warn);font-weight:600}
-.c-no{color:var(--muted)}
-
-/* SDK Code Sheet */
-.sdk-box{border:1px solid var(--rule);background:var(--code-bg);color:var(--code-fg)}
-.sdk-top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #2e2d28;flex-wrap:wrap}
-.sdk-tabs{display:flex;gap:4px;flex-wrap:wrap}
-.sdk-tab{font-family:var(--mono);font-size:11px;font-weight:600;padding:5px 10px;border:1px solid transparent;background:transparent;color:#a8a29e;cursor:pointer;text-transform:uppercase}
-.sdk-tab:hover{color:#fff}
-.sdk-tab.active{background:var(--signal);color:#fff}
-.sdk-box pre{margin:0;padding:22px;overflow-x:auto;font-size:12.5px;line-height:1.7}
-
-/* Docs 3-Column Editorial Sheet */
-.docs-grid{max-width:1340px;margin:0 auto;display:grid;grid-template-columns:250px minmax(0,1fr) 200px;border-left:1px solid var(--rule);border-right:1px solid var(--rule);min-height:70vh;background:var(--sheet)}
-.d-side{border-right:1px solid var(--rule);padding:22px 18px;background:var(--paper)}
-.d-side input{width:100%;padding:8px 10px;border:1px solid var(--rule);background:var(--sheet);color:var(--ink);font-family:var(--mono);font-size:12px;margin-bottom:16px;outline:none}
-.d-grp{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted);margin:14px 0 6px}
-.d-side a{display:block;font-family:var(--mono);font-size:12px;padding:7px 8px;border-left:2px solid transparent;text-decoration:none;color:var(--muted)}
-.d-side a:hover{color:var(--ink)}
-.d-side a.active{border-left-color:var(--signal);color:var(--ink);font-weight:700;background:var(--signal-soft)}
-.d-art{padding:36px 40px;min-width:0}
-.d-art .doc-eyebrow{font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--signal);margin-bottom:8px}
-.d-art h1{margin:0 0 16px;font-family:var(--serif);font-size:clamp(2.2rem,4vw,3.1rem);font-weight:400;line-height:1.05;color:var(--ink)}
-.d-art h2{margin:28px 0 10px;font-family:var(--mono);font-size:13px;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--rule);padding-bottom:6px}
-.d-art p,.d-art li{color:var(--ink-2);line-height:1.7}
-.d-art pre{background:var(--code-bg);color:var(--code-fg);padding:16px;border:1px solid var(--rule);overflow-x:auto;font-size:12px;line-height:1.65}
-.d-art code{font-family:var(--mono);font-size:.88em;background:var(--paper);border:1px solid var(--rule-soft);padding:1px 5px}
-.d-art pre code{background:transparent;border:none;padding:0}
-.d-toc{border-left:1px solid var(--rule);padding:22px 18px;background:var(--paper);font-family:var(--mono);font-size:11.5px}
-.d-toc .t-hd{font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted);margin-bottom:10px;text-transform:uppercase}
-.d-toc a{display:block;color:var(--muted);text-decoration:none;padding:4px 0}
-.d-toc a:hover{color:var(--signal)}
-.dl-strip{display:flex;gap:8px;flex-wrap:wrap;padding:14px;border:1px solid var(--rule);background:var(--paper);margin:14px 0 20px}
-.btn-sm-sq{font-family:var(--mono);font-size:11px;font-weight:600;padding:6px 10px;border:1px solid var(--rule);text-decoration:none;color:var(--ink);background:var(--sheet)}
-.btn-sm-sq:hover{background:var(--ink);color:var(--paper)}
-.btn-sm-sq.sig{background:var(--signal);border-color:var(--signal);color:#fff}
-
-/* Colophon Footer */
-footer.colophon{background:var(--paper);border-top:1px solid var(--rule);padding:48px 0 28px;overflow:hidden}
-.foot-cols{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:28px;margin-bottom:32px}
-.foot-cols h4{margin:0 0 12px;font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--signal)}
-.foot-cols a{display:block;font-family:var(--mono);font-size:12px;color:var(--muted);text-decoration:none;padding:3px 0}
-.foot-cols a:hover{color:var(--ink)}
-.foot-cols p{margin:0;font-size:13px;color:var(--muted);max-width:340px}
-.watermark{font-family:var(--serif);font-size:clamp(4rem,15vw,11rem);line-height:.8;letter-spacing:-.04em;color:transparent;-webkit-text-stroke:1px var(--rule-soft);user-select:none;margin:8px 0 18px;pointer-events:none}
-.foot-base{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:16px;border-top:1px solid var(--rule);font-family:var(--mono);font-size:11px;color:var(--muted)}
-.foot-base a{color:var(--ink);font-weight:700;text-decoration:none}
-.foot-base a:hover{color:var(--signal)}
-
-/* Responsive */
-@media(max-width:1080px){
-  .mast-nav,.mast-tools .desk-only{display:none}
-  .menu-btn{display:inline-block}
-  .hero-split{grid-template-columns:1fr;border-left:none;border-right:none}
-  .spec-col{border-right:none;border-bottom:1px solid var(--rule)}
-  .ledger-row{grid-template-columns:48px 1fr 110px}
-  .ledger-row .l-desc{grid-column:2 / -1}
-  .docs-grid{grid-template-columns:220px minmax(0,1fr);border-left:none;border-right:none}
-  .d-toc{display:none}
-}
-@media(max-width:760px){
-  .container,.mast-inner{padding:0 16px}
-  .hero-top{padding:28px 0 24px}
-  .sec{padding:44px 0}
-  .sec-hd,.cons-split,.docs-grid,.foot-cols,.t-gate{grid-template-columns:1fr}
-  .d-side{border-right:none;border-bottom:1px solid var(--rule)}
-  .d-art{padding:24px 16px}
-  .cons-pane{border-right:none;border-bottom:1px solid var(--rule)}
-  .cons-pane:last-child{border-bottom:none}
-  .ledger-row{grid-template-columns:40px 1fr}
-  .ledger-row .l-tag{grid-column:2;justify-self:start}
-  .fortress-stage{min-height:360px}
-  .mast-ver{display:none}
+/* Mobile Native Bottom Tab Bar */
+@media(max-width:780px){
+  .shell{grid-template-rows:46px 1fr 58px}
+  .tb-center,.tb-crumb,.tb-sep,.sb-hide,.fc-br,.fc-tl p{display:none}
+  .body-grid{grid-template-columns:1fr;grid-template-rows:1fr}
+  .rail{position:fixed;left:0;right:0;bottom:0;height:58px;flex-direction:row;justify-content:space-around;border-right:none;border-top:1px solid var(--line);padding:0 4px;z-index:50}
+  .rail-spacer{display:none}
+  .rail-btn{width:auto;flex:1;height:50px;font-size:8.5px}
+  .statusbar{display:none}
+  .fc-tl{max-width:calc(100% - 28px);padding:8px 10px}
+  .fc-tl h1{font-size:14px;margin:0}
+  .fc-tr{top:auto;bottom:60px;left:10px;right:10px;max-width:none;justify-content:center}
+  .fc-bl{bottom:12px;left:10px;right:10px;justify-content:center}
+  .grid2,.grid3{grid-template-columns:1fr}
+  .pad{padding:16px 14px 28px}
 }
 </style>
 </head>
 <body>
+<div class="shell">
+  <!-- TOP WORKBENCH BAR -->
+  <header class="topbar">
+    <div class="tb-left">
+      <a class="tb-brand" href="#/3d"><span class="dot"></span><span>OSFW</span></a>
+      <span class="tb-sep">/</span>
+      <span class="tb-crumb" id="crumb">live-3d-hall</span>
+    </div>
+    <div class="tb-center">
+      <button type="button" class="cmdk-trigger" id="cmdkBtn">
+        <span id="cmdkLabel">Komut veya sayfa ara...</span>
+        <span class="kbd">Ctrl+K</span>
+      </button>
+    </div>
+    <div class="tb-right">
+      <button type="button" class="tb-btn" id="langBtn">EN</button>
+      <button type="button" class="tb-btn" id="themeBtn" aria-label="Theme">◐</button>
+      <a class="tb-btn" href="https://github.com/openserverfirewall/osfw" target="_blank" rel="noopener">GH ↗</a>
+    </div>
+  </header>
 
-<header class="masthead">
-  <div class="mast-inner">
-    <a class="mast-brand" href="#/">
-      <strong>OSFW</strong><sup>®</sup>
-      <span class="mast-ver" id="liveVer">v1.2.6</span>
-    </a>
-    <nav class="mast-nav" id="topNav">
-      <a href="#/" data-p="home"><span class="idx">01</span>INDEX</a>
-      <a href="#/install" data-p="install"><span class="idx">02</span>INSTALL</a>
-      <a href="#/docker" data-p="docker"><span class="idx">03</span>DOCKER</a>
-      <a href="#/waap" data-p="waap"><span class="idx">04</span>WAAP &amp; CVE</a>
-      <a href="#/api" data-p="api"><span class="idx">05</span>API</a>
-      <a href="#/security" data-p="security"><span class="idx">06</span>SECURITY</a>
+  <!-- MAIN BODY: LEFT ICON RAIL + WORKSPACE -->
+  <div class="body-grid">
+    <nav class="rail" id="railNav" aria-label="Workbench views">
+      <button type="button" class="rail-btn active" data-view="3d">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/><path d="M3 7l9 5 9-5M12 22V12"/></svg>
+        <span>3D LIVE</span>
+      </button>
+      <button type="button" class="rail-btn" data-view="cli">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
+        <span>CLI</span>
+      </button>
+      <button type="button" class="rail-btn" data-view="lab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>POLICY</span>
+      </button>
+      <button type="button" class="rail-btn" data-view="dl">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+        <span>GET</span>
+      </button>
+      <button type="button" class="rail-btn" data-view="api">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 9l-3 3 3 3M16 9l3 3-3 3M14 4l-4 16"/></svg>
+        <span>API</span>
+      </button>
+      <button type="button" class="rail-btn" data-view="docs">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>DOCS</span>
+      </button>
+      <div class="rail-spacer"></div>
+      <a class="rail-btn" href="/openapi.yaml" target="_blank" rel="noopener" title="OpenAPI 3.1">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 12h6M12 9v6"/></svg>
+        <span>SPEC</span>
+      </a>
     </nav>
-    <div class="mast-tools">
-      <button id="langBtn" class="m-ctl" type="button">EN</button>
-      <button id="themeBtn" class="m-ctl" type="button" aria-label="Theme">◐</button>
-      <a class="m-ctl desk-only" href="https://github.com/openserverfirewall/osfw" target="_blank" rel="noopener">GITHUB ↗</a>
-      <a class="m-ctl solid desk-only" href="#/install">DOWNLOAD</a>
-      <button id="menuBtn" class="menu-btn" type="button" aria-expanded="false">MENU</button>
-    </div>
-  </div>
-  <div id="mobileDrawer" class="drawer" aria-hidden="true">
-    <nav id="mobileNav">
-      <a href="#/" data-p="home"><span class="idx">01</span>INDEX</a>
-      <a href="#/install" data-p="install"><span class="idx">02</span>INSTALL</a>
-      <a href="#/docker" data-p="docker"><span class="idx">03</span>DOCKER</a>
-      <a href="#/waap" data-p="waap"><span class="idx">04</span>WAAP &amp; CVE</a>
-      <a href="#/api" data-p="api"><span class="idx">05</span>API</a>
-      <a href="#/security" data-p="security"><span class="idx">06</span>SECURITY</a>
-    </nav>
-    <div class="drawer-tools">
-      <a class="m-ctl" href="https://github.com/openserverfirewall/osfw" target="_blank" rel="noopener">GITHUB ↗</a>
-      <a class="m-ctl solid" href="#/install">DOWNLOAD</a>
-    </div>
-  </div>
-</header>
 
-<main id="app"></main>
+    <main class="workspace">
+      <!-- 1. LIVE 3D COCKPIT -->
+      <section class="view full active" id="view-3d">
+        <div class="cockpit" id="fortressStage">
+          <canvas id="fortressCanvas" aria-label="Interactive 3D OSFW Data Center Hall"></canvas>
+          <div class="float-card fc-tl">
+            <div class="fc-eye">Open Server Firewall · Apache-2.0</div>
+            <h1 id="heroTitle">Canlı 3B Güvenlik Operasyon Merkezi</h1>
+            <p id="heroDesc">Klasik tanıtım sitesi yerine doğrudan OSFW içine girin: 3B sahneyi döndürün, terminalde gerçek komutları deneyin, paketinizi üretin.</p>
+          </div>
+          <div class="float-card fc-tr">
+            <button type="button" class="f-btn active" data-fmode="normal">Normal</button>
+            <button type="button" class="f-btn" data-fmode="ddos">DDoS</button>
+            <button type="button" class="f-btn" data-fmode="docker">Docker</button>
+            <button type="button" class="f-btn active" data-fcam="orbit">Orbit</button>
+            <button type="button" class="f-btn" data-fcam="top">Top</button>
+            <button type="button" class="f-btn" data-fcam="close">Close</button>
+            <button type="button" class="f-btn" id="fPauseBtn">||</button>
+          </div>
+          <div class="float-card fc-bl">
+            <button type="button" class="cta-mini amb" data-go="cli" id="ctaCli">Terminali Aç →</button>
+            <button type="button" class="cta-mini" data-go="dl" id="ctaDl">.deb / .rpm / .exe</button>
+            <button type="button" class="cta-mini" data-go="lab">Policy Lab</button>
+          </div>
+          <div class="float-card fc-br">
+            <div class="fc-br-hd"><span>LIVE EVENT FEED</span><span style="color:#10b981">● STREAM</span></div>
+            <div class="feed-list" id="liveFeed"></div>
+          </div>
+        </div>
+      </section>
 
-<footer class="colophon">
-  <div class="container">
-    <div class="foot-cols">
-      <div>
-        <h4>OPEN SERVER FIREWALL</h4>
-        <p id="footDesc">Linux ve Windows Server için Apache-2.0 lisanslı, sıfır bağımlılıklı, M-of-N Ed25519 imzalı güvenlik duvarı ve birleşik savunma motoru.</p>
-      </div>
-      <div>
-        <h4>MODULES</h4>
-        <a href="#/install">Quickstart &amp; .deb/.rpm</a>
-        <a href="#/docker">Docker &amp; K8s Guard</a>
-        <a href="#/waap">WAAP, FIM &amp; CVE</a>
-        <a href="#/api">REST / MCP / OpenAPI</a>
-      </div>
-      <div>
-        <h4>INTEGRITY</h4>
-        <a href="#/security">M-of-N Ed25519</a>
-        <a href="#/security">72h Client Soak</a>
-        <a href="#/security">WhitelistGuard</a>
-        <a href="/openapi.yaml" target="_blank" rel="noopener">OpenAPI 3.1 YAML</a>
-      </div>
-      <div>
-        <h4>SOURCE</h4>
-        <a href="https://github.com/openserverfirewall/osfw" target="_blank" rel="noopener">GitHub Repository ↗</a>
-        <a href="https://github.com/openserverfirewall/osfw/releases" target="_blank" rel="noopener">Releases &amp; SHA256SUMS ↗</a>
-        <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache-2.0 License ↗</a>
-        <a href="/health">Edge Health</a>
-      </div>
-    </div>
-    <div class="watermark">OSFW</div>
-    <div class="foot-base">
-      <span>© 2026 OPEN SERVER FIREWALL · APACHE-2.0 · Sponsored by <a href="https://nlksoft.com.tr" target="_blank" rel="noopener">nlksoft<sup style="font-size:.68em;line-height:0;vertical-align:super;margin-left:1px">™</sup></a></span>
-      <span>OPENSERVERFIREWALL.COM · GITHUB.COM/OPENSERVERFIREWALL/OSFW</span>
-    </div>
+      <!-- 2. INTERACTIVE BROWSER CLI -->
+      <section class="view full" id="view-cli">
+        <div class="term-layout">
+          <div class="term-chips">
+            <span style="font-family:var(--mono);font-size:10.5px;color:#6b7280;margin-right:4px">QUICK RUN:</span>
+            <button type="button" class="t-chip" data-cmd="osfw discover">discover</button>
+            <button type="button" class="t-chip" data-cmd="osfw audit check">audit check</button>
+            <button type="button" class="t-chip" data-cmd="osfw fim check">fim check</button>
+            <button type="button" class="t-chip" data-cmd="osfw tls ports">tls ports</button>
+            <button type="button" class="t-chip" data-cmd="osfw container audit">container audit</button>
+            <button type="button" class="t-chip" data-cmd="osfw mail check --domain openserverfirewall.com">mail check</button>
+            <button type="button" class="t-chip" data-cmd="osfw explain-ip 203.0.113.44">explain-ip</button>
+            <button type="button" class="t-chip" data-cmd="osfw incident collect">incident</button>
+            <button type="button" class="t-chip" data-cmd="clear">clear</button>
+          </div>
+          <div class="term-out" id="termOut"></div>
+          <form class="term-input-row" id="termForm">
+            <span class="term-prompt">root@osfw-node:~#</span>
+            <input class="term-input" id="termInput" autocomplete="off" spellcheck="false" placeholder="help yazın veya yukarıdaki komutlara tıklayın...">
+          </form>
+        </div>
+      </section>
+
+      <!-- 3. POLICY LAB -->
+      <section class="view" id="view-lab">
+        <div class="pad">
+          <div class="p-head">
+            <div class="p-eye">INTERACTIVE POLICY &amp; CORRELATION LAB</div>
+            <h2 id="labTitle">Paket Karar &amp; WhitelistGuard Simülatörü</h2>
+            <p id="labDesc">Bir saldırı veya kritik admin senaryosu seçin; OSFW güvenlik kapılarının ürettiği kuralı anlık görün.</p>
+          </div>
+          <div class="pills" id="labTabs"></div>
+          <div class="grid2">
+            <div class="card">
+              <div style="font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-bottom:8px">REQUEST / EVENT</div>
+              <pre class="code" id="labReq" style="margin-bottom:14px"></pre>
+              <div style="font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-bottom:8px">SAFETY GATES</div>
+              <div id="labGates"></div>
+            </div>
+            <div class="card">
+              <div style="font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-bottom:8px">ENFORCEMENT &amp; AUDIT OUTPUT</div>
+              <pre class="code" id="labOut"></pre>
+              <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn-action" id="copyLabBtn">Kuralı Kopyala</button>
+                <button type="button" class="btn-action" data-go="cli">CLI'da Dene →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. INTERACTIVE PACKAGE BUILDER / DOWNLOADS -->
+      <section class="view" id="view-dl">
+        <div class="pad">
+          <div class="p-head">
+            <div class="p-eye">LIVE RELEASE BUILDER · <span id="relTag">v1.2.6</span></div>
+            <h2 id="dlTitle">İşletim Sisteminize Göre Paket Seçin</h2>
+            <p id="dlDesc">GitHub Releases üzerinden canlı SHA-256 doğrulamalı <code>.deb</code>, <code>.rpm</code>, statik Linux ve Windows binary indirmeleri.</p>
+          </div>
+          <div class="card" style="margin-bottom:16px">
+            <div class="grid2">
+              <div>
+                <div style="font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-bottom:8px">PLATFORM</div>
+                <div class="pills" id="osPick">
+                  <button type="button" class="pill active" data-os="deb">Ubuntu / Debian (.deb)</button>
+                  <button type="button" class="pill" data-os="rpm">AlmaLinux / Rocky / CentOS (.rpm)</button>
+                  <button type="button" class="pill" data-os="bin">Static Linux Binary</button>
+                  <button type="button" class="pill" data-os="win">Windows Server (.exe)</button>
+                </div>
+              </div>
+              <div>
+                <div style="font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-bottom:8px">ARCHITECTURE</div>
+                <div class="pills" id="archPick">
+                  <button type="button" class="pill active" data-arch="amd64">amd64 / x86_64</button>
+                  <button type="button" class="pill" data-arch="arm64">arm64 / aarch64</button>
+                </div>
+              </div>
+            </div>
+            <pre class="code" id="dlCmd" style="margin:10px 0 14px"></pre>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <a class="btn-action pri" id="dlDirect" href="https://github.com/openserverfirewall/osfw/releases/latest" target="_blank" rel="noopener">Paketi İndir ↓</a>
+              <button type="button" class="btn-action" id="copyDlBtn">Komutu Kopyala</button>
+              <a class="btn-action" href="https://github.com/openserverfirewall/osfw/releases" target="_blank" rel="noopener">SHA256SUMS ↗</a>
+            </div>
+          </div>
+          <div class="card">
+            <div style="font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-bottom:8px">ALL LIVE RELEASE ASSETS</div>
+            <div id="assetTable" style="overflow-x:auto"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. INTERACTIVE API & CLIENT SDK EXPLORER -->
+      <section class="view" id="view-api">
+        <div class="pad">
+          <div class="p-head">
+            <div class="p-eye">OPENAPI 3.1 · ZERO-TRUST CLIENT INTEGRATION</div>
+            <h2>SaaS REST &amp; MCP API Explorer</h2>
+            <p>Bearer token'ları asla tarayıcı JS tarafına koymayın: <code>Browser → Backend → OSFW TLS 1.3+ API</code></p>
+          </div>
+          <div class="pills" id="sdkTabs"></div>
+          <div class="card" style="margin-bottom:16px">
+            <pre class="code" id="sdkCode"></pre>
+            <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn-action pri" id="copySdkBtn">Kodu Kopyala</button>
+              <a class="btn-action" href="/openapi.yaml" target="_blank" rel="noopener">OpenAPI 3.1 YAML ↗</a>
+              <a class="btn-action" href="https://github.com/openserverfirewall/osfw/tree/main/integrations/sdks" target="_blank" rel="noopener">Tüm SDK Örnekleri ↗</a>
+            </div>
+          </div>
+          <div class="card" style="overflow-x:auto">
+            <table class="tbl">
+              <thead><tr><th>Method</th><th>Endpoint</th><th>Scope</th><th>Notes</th></tr></thead>
+              <tbody>
+                <tr><td><span class="badge b-ok">GET</span></td><td><code>/v1/status</code></td><td>read</td><td>Recon fields redacted unless admin</td></tr>
+                <tr><td><span class="badge b-ok">GET</span></td><td><code>/v1/bans</code></td><td>read</td><td>Active firewall blocklist entries</td></tr>
+                <tr><td><span class="badge b-warn">POST</span></td><td><code>/v1/bans</code></td><td>ban</td><td>WhitelistGuard-checked, Idempotency-Key</td></tr>
+                <tr><td><span class="badge b-warn">POST</span></td><td><code>/v1/bans/batch</code></td><td>ban</td><td>1..100 targets per request</td></tr>
+                <tr><td><span class="badge b-bad">DELETE</span></td><td><code>/v1/bans?target=...</code></td><td>ban</td><td>Remove IP or CIDR ban</td></tr>
+                <tr><td><span class="badge b-ok">GET</span></td><td><code>/v1/explain?ip=...</code></td><td>read</td><td>Correlation score &amp; whitelist status</td></tr>
+                <tr><td><span class="badge b-sky">POST</span></td><td><code>/mcp</code></td><td>scoped</td><td>Streamable HTTP JSON-RPC 2.0</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. UNIFIED DOCS & MODULES -->
+      <section class="view" id="view-docs">
+        <div class="pad">
+          <div class="p-head">
+            <div class="p-eye">UNIFIED SECURITY SUITE · 6 MODULES IN 1 BINARY</div>
+            <h2>OSFW Modül &amp; Dokümantasyon Rehberi</h2>
+            <p>Klasik çoklu araç yığını yerine tek statik Go binary (<code>CGO_ENABLED=0</code>) mimarisi.</p>
+          </div>
+          <div class="grid3">
+            <div class="card"><div class="badge b-sky">01 · L3/L4</div><h3 style="margin:10px 0 6px">Stateful Firewall</h3><p style="margin:0;color:var(--muted);font-size:13px">nftables, legacy iptables+ipset, csf_coexist ve Windows Server Event Log + SDDL Named Pipe IPC.</p></div>
+            <div class="card"><div class="badge b-ok">02 · CONTAINER</div><h3 style="margin:10px 0 6px">Docker &amp; K8s Guard</h3><p style="margin:0;color:var(--muted);font-size:13px">30 sn köprü keşfi, spoof koruması, DOCKER-USER uyumu ve privileged/docker.sock denetimi.</p></div>
+            <div class="card"><div class="badge b-warn">03 · L7/WAAP</div><h3 style="margin:10px 0 6px">WAAP, Jails &amp; CVE</h3><p style="margin:0;color:var(--muted);font-size:13px">API keşfi/BOLA, FCrDNS bot doğrulama, Fail2Ban jails, ModSecurity CRS ve backport-farkındalıklı CVE takibi.</p></div>
+            <div class="card"><div class="badge b-bad">04 · HOST</div><h3 style="margin:10px 0 6px">FIM &amp; Persistence</h3><p style="margin:0;color:var(--muted);font-size:13px">Symlink-safe SHA-256 baseline, SUID/SGID drift, cron/systemd/authorized_keys ve /tmp yürütülebilir tarama.</p></div>
+            <div class="card"><div class="badge b-sky">05 · CRYPTO</div><h3 style="margin:10px 0 6px">TLS, Mail &amp; Ports</h3><p style="margin:0;color:var(--muted);font-size:13px">Sertifika bitiş, TLS &lt; 1.2, SPF/DKIM/DMARC + mailq ve 0.0.0.0 açık DB port denetimi.</p></div>
+            <div class="card"><div class="badge b-ok">06 · OPS</div><h3 style="margin:10px 0 6px">Fleet Hub &amp; Incident</h3><p style="margin:0;color:var(--muted);font-size:13px">Merkezi node heartbeat/skor özeti (<code>osfw hub serve</code>) ve SHA-256 manifestli <code>.tar.gz</code> adli kanıt paketi.</p></div>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <div style="font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-bottom:8px">SUPPLY-CHAIN &amp; LICENSE</div>
+            <p style="margin:0;font-size:13.5px;line-height:1.65;color:var(--muted)">M-of-N Ed25519 eşik imzalı güncellemeler, 72 saat istemci taraflı soak penceresi, veri-only RE2 feed doğrulaması, SHA-256 hash zincirli audit log ve resmi Apache-2.0 lisansı.</p>
+          </div>
+        </div>
+      </section>
+    </main>
   </div>
-</footer>
+
+  <!-- BOTTOM STATUS BAR -->
+  <footer class="statusbar">
+    <div class="sb-left">
+      <span class="sb-ok">● <span id="sbVer">OSFW v1.2.6</span></span>
+      <span>APACHE-2.0</span>
+      <span class="sb-hide">TESTS 42/42 PASS</span>
+      <span>BLK/S <b class="sb-bad" id="hudBlk">18</b></span>
+      <span>ALLOW/S <b class="sb-ok" id="hudAll">142</b></span>
+    </div>
+    <div class="sb-right">
+      <span class="sb-hide">Ctrl+K Commands</span>
+      <span>Sponsored by <a class="sb-link" href="https://nlksoft.com.tr" target="_blank" rel="noopener">nlksoft<sup style="font-size:.7em;line-height:0;vertical-align:super;margin-left:1px">™</sup></a></span>
+    </div>
+  </footer>
+</div>
+
+<!-- GLOBAL CTRL+K COMMAND PALETTE -->
+<div class="modal-bg" id="cmdkModal">
+  <div class="palette">
+    <input id="palInput" placeholder="Komut, görünüm veya paket ara...">
+    <div class="pal-list" id="palList"></div>
+  </div>
+</div>
 
 <script>
 (function () {
   var lang = localStorage.getItem('osfw_site_lang') || 'tr';
-  var theme = localStorage.getItem('osfw_site_theme') || 'light';
-  var activeSDK = 'cli';
-  var activeSim = 'ssh';
-  var wikiQuery = '';
+  var theme = localStorage.getItem('osfw_site_theme') || 'dark';
+  var curView = '3d';
+  var selOS = 'deb', selArch = 'amd64', selLab = 'ssh', selSDK = 'node';
+  var termHistory = [], histIdx = -1;
+  var releaseData = { tag_name: 'v1.2.6', assets: [] };
   var root = document.documentElement;
+
+  var VIEW_NAMES = {
+    '3d': 'live-3d-hall',
+    'cli': 'interactive-cli',
+    'lab': 'policy-lab',
+    'dl': 'package-builder',
+    'api': 'openapi-explorer',
+    'docs': 'module-docs'
+  };
+
+  var LAB = [
+    { id: 'ssh', label: 'SSH Brute', req: 'SRC=203.0.113.44  DPT=22  events=18/60s  recid=2', gates: [['whitelist_guard', 'not admin / active SSH', 'PASS', 'b-ok'], ['correlate.score', 'M(2)=2.43x · score 142 >= 100', 'WARN', 'b-warn'], ['driver.nftables', 'inet nlkfw @blocklist_v4 TTL=2h', 'DROP', 'b-bad']], out: 'ACTION=DROP  ttl=2h\nnft add element inet nlkfw blocklist_v4 { 203.0.113.44 timeout 2h }\naudit: sha256=8f4c...e912  chained=ok' },
+    { id: 'docker', label: 'Docker Egress', req: 'IIF=br-a91f3e0c2b44  SRC=172.18.0.5  DST=1.1.1.1:443', gates: [['docker.discover', 'matched daemon.json & bridge', 'PASS', 'b-ok'], ['spoof_guard', 'iifname @docker_subnets_v4', 'PASS', 'b-ok'], ['DOCKER-USER', 'external chain untouched', 'ALLOW', 'b-sky']], out: 'ACTION=ALLOW  reason="trusted docker bridge egress"\nforward: iifname @docker_bridges ip saddr @docker_subnets_v4 accept' },
+    { id: 'cve', label: 'CVE-2024-4577', req: 'GET /cgi-bin/php-cgi.exe?%add+allow_url_include%3d1', gates: [['advisory.match', 'PHP CGI argument injection', 'WARN', 'b-warn'], ['modsec.crs', 'CRS 932100 + virtual patch', 'DROP', 'b-bad'], ['alert.webhook', 'Slack/Discord/Telegram dispatched', 'SENT', 'b-sky']], out: 'ACTION=DROP  ttl=24h  cve="CVE-2024-4577"  backport=verify\nupgrade_hint: "Update PHP >= 8.2.20 / 8.3.8"' },
+    { id: 'admin', label: 'Admin SSH Guard', req: 'POST /v1/bans  target=198.51.100.10  reason="mistake"', gates: [['api.peer_ip', 'TLS 1.3 + allowed_ips OK', 'PASS', 'b-ok'], ['sessions.active', 'active SSH in /proc/net/tcp', 'GUARD', 'b-sky'], ['whitelist_guard', 'self-lockout blocked', 'REFUSE', 'b-ok']], out: 'HTTP 409 Conflict  error="protected_by_whitelist_guard"\nreason: active SSH session detected for 198.51.100.10' }
+  ];
+
+  var SDKS = {
+    node: 'import { TrustWallClient } from "./trustwall.mjs";\n\nconst osfw = new TrustWallClient({\n  baseUrl: "https://fw.example.com:9443",\n  token: process.env.OSFW_BAN_TOKEN,\n});\n\nawait osfw.ban("203.0.113.5", {\n  duration: "2h",\n  reason: "credential stuffing",\n  idempotencyKey: requestId,\n});',
+    php: '<?php\nrequire "TrustWallClient.php";\n\n$osfw = new TrustWallClient(\n    "https://fw.example.com:9443",\n    getenv("OSFW_BAN_TOKEN")\n);\n\n$osfw->ban("203.0.113.5", "2h", "both", "wp-login brute", $requestId);',
+    python: 'from trustwall_api import TrustWallAPIClient\n\nosfw = TrustWallAPIClient(\n    "https://fw.example.com:9443",\n    token=os.environ["OSFW_BAN_TOKEN"],\n)\n\nosfw.ban_batch([\n    {"target": "203.0.113.5", "duration": "2h", "reason": "api abuse"},\n], idempotency_key="worker-batch-42")',
+    curl: '# Backend-only — never place OSFW_BAN_TOKEN inside browser JS!\ncurl -sS -X POST "https://fw.example.com:9443/v1/bans" \\\n  -H "Authorization: Bearer $OSFW_BAN_TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -H "Idempotency-Key: req-42" \\\n  -d \'{"target":"203.0.113.5","duration":"2h","reason":"saas abuse"}\''
+  };
+
+  var CLI_REPLIES = {
+    'help': 'Available simulated commands:\n  osfw discover\n  osfw audit check\n  osfw fim check\n  osfw persist check\n  osfw tls ports\n  osfw container audit\n  osfw mail check --domain openserverfirewall.com\n  osfw explain-ip 203.0.113.44\n  osfw incident collect\n  osfw version\n  clear',
+    'osfw version': 'osfw (Open Server Firewall) 1.2.6 [CGO_ENABLED=0 Apache-2.0]',
+    'osfw discover': 'OS:       Ubuntu 24.04.1 LTS (kernel 6.8.0)\nFirewall: nftables active (mode=native, table=inet nlkfw)\nDocker:   detected (docker0, br-a91f3e0c2b44 -> spoof-safe iifname)\nWeb/PHP:  nginx 1.24.0, php 8.3.14\nSSH:      1 active session guarded by WhitelistGuard',
+    'osfw audit check': 'OSFW Security Posture: 94/100 (Grade A)\n  [PASS] fw-enforce        dry_run=false\n  [PASS] sc-soak           updates.binary.soak_period=72h\n  [PASS] docker-safe       bridge-scoped subnets verified\n  [PASS] net-exposed-db    no wildcard DB/cache listeners\n  [PASS] os-persist        clean cron/systemd/tmp\n  [WARN] ssh-pass          set PasswordAuthentication no in sshd_config',
+    'osfw fim check': 'FIM Check: ok=true baseline=148 current=148 changes=0\nAll tracked files under /etc/nlkfw,/etc/ssh match SHA-256 baseline.',
+    'osfw persist check': 'Persistence & Staging Check: findings=0\nChecked /tmp, /var/tmp, /dev/shm, /etc/crontab, /etc/cron.d, systemd & authorized_keys.',
+    'osfw tls ports': 'Exposed Sensitive Ports Check: findings=0\nPorts 2375/3306/5432/6379/9200/11211/27017 are not bound to 0.0.0.0 or ::.',
+    'osfw container audit': 'Container Security Audit: findings=1\n  [medium] web-proxy  runs_as_root  container defaults to root user\n           -> Set non-root USER in Dockerfile or compose user: directive',
+    'osfw mail check --domain openserverfirewall.com': 'Mail Security Check [openserverfirewall.com]: ok=true\n  [OK  ] mx     mail.openserverfirewall.com\n  [OK  ] spf    v=spf1 a mx ip4:194.36.86.110 ~all\n  [OK  ] dmarc  v=DMARC1; p=reject; sp=reject; pct=100',
+    'osfw explain-ip 203.0.113.44': '{\n  "ip": "203.0.113.44",\n  "score": 142.4,\n  "layers": ["sshd", "httpd"],\n  "recidivism": 2,\n  "multiplier": 2.43,\n  "action": "temp_ban (2h)",\n  "whitelisted": false\n}',
+    'osfw incident collect': 'Incident Bundle Created: osfw-incident.tar.gz (mode 0600)\n  SHA-256: 7e2a9c4b11f8...4029a8d3\n  outbound=0 persist=0 exposed_ports=0 containers=1 audit_lines=500'
+  };
+
+  var PALETTE = [
+    { label: '3D Live Data Center Hall', grp: 'VIEW', fn: function () { switchView('3d'); } },
+    { label: 'Interactive Browser CLI', grp: 'VIEW', fn: function () { switchView('cli'); } },
+    { label: 'Policy & Correlation Lab', grp: 'VIEW', fn: function () { switchView('lab'); } },
+    { label: 'Download Packages (.deb/.rpm/.exe)', grp: 'VIEW', fn: function () { switchView('dl'); } },
+    { label: 'OpenAPI 3.1 & Client SDK Explorer', grp: 'VIEW', fn: function () { switchView('api'); } },
+    { label: 'Unified Modules & Docs', grp: 'VIEW', fn: function () { switchView('docs'); } },
+    { label: 'Run: osfw audit check', grp: 'CLI', fn: function () { switchView('cli'); runCLI('osfw audit check'); } },
+    { label: 'Run: osfw discover', grp: 'CLI', fn: function () { switchView('cli'); runCLI('osfw discover'); } },
+    { label: 'Run: osfw container audit (Docker)', grp: 'CLI', fn: function () { switchView('cli'); runCLI('osfw container audit'); } },
+    { label: 'Toggle Theme (Dark / Light)', grp: 'PREF', fn: function () { applyTheme(theme === 'dark' ? 'light' : 'dark'); } },
+    { label: 'Switch Language (TR / EN)', grp: 'PREF', fn: function () { applyLang(lang === 'tr' ? 'en' : 'tr'); } }
+  ];
+
+  function copyTxt(btn, txt) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(function () {});
+    var p = btn.textContent;
+    btn.textContent = '✓ OK';
+    setTimeout(function () { btn.textContent = p; }, 1100);
+  }
 
   function applyTheme(t) {
     root.classList.add('theme-switching');
@@ -365,302 +534,211 @@ footer.colophon{background:var(--paper);border-top:1px solid var(--rule);padding
     lang = l;
     root.lang = l;
     localStorage.setItem('osfw_site_lang', l);
-    var lb = document.getElementById('langBtn');
-    if (lb) lb.textContent = l === 'tr' ? 'EN' : 'TR';
-    var fd = document.getElementById('footDesc');
-    if (fd) {
-      fd.textContent = l === 'tr'
-        ? 'Linux ve Windows Server için Apache-2.0 lisanslı, sıfır bağımlılıklı, M-of-N Ed25519 imzalı güvenlik duvarı ve birleşik savunma motoru.'
-        : 'Apache-2.0, zero-dependency, M-of-N Ed25519-signed firewall and unified defense engine for Linux and Windows Server.';
-    }
-    render();
+    var tr = l === 'tr';
+    document.getElementById('langBtn').textContent = tr ? 'EN' : 'TR';
+    document.getElementById('cmdkLabel').textContent = tr ? 'Komut veya sayfa ara...' : 'Search commands or views...';
+    document.getElementById('heroTitle').textContent = tr ? 'Canlı 3B Güvenlik Operasyon Merkezi' : 'Live 3D Security Operations Cockpit';
+    document.getElementById('heroDesc').textContent = tr ? 'Klasik tanıtım sitesi yerine doğrudan OSFW içine girin: 3B sahneyi döndürün, terminalde gerçek komutları deneyin, paketinizi üretin.' : 'Skip marketing brochures — step straight inside OSFW: orbit the 3D hall, run live CLI commands and build your OS package.';
+    document.getElementById('ctaCli').textContent = tr ? 'Terminali Aç →' : 'Launch CLI →';
+    document.getElementById('labTitle').textContent = tr ? 'Paket Karar & WhitelistGuard Simülatörü' : 'Packet Decision & WhitelistGuard Simulator';
+    document.getElementById('dlTitle').textContent = tr ? 'İşletim Sisteminize Göre Paket Seçin' : 'Select Your OS Package';
   }
 
-  var SCENARIOS = [
-    {
-      id: 'ssh', label: { tr: 'SSH Brute', en: 'SSH Brute' },
-      req: 'SRC=203.0.113.44  DPT=22  proto=tcp  events=18/60s  recid=2',
-      gates: [
-        { n: 'whitelist_guard', d: { tr: 'Admin / RFC1918 / aktif SSH değil', en: 'Not admin / RFC1918 / active SSH' }, s: 'PASS', c: 'st-pass' },
-        { n: 'correlate.score', d: { tr: 'M(2)=2.43x · skor 142 ≥ eşik 100', en: 'M(2)=2.43x · score 142 >= 100' }, s: 'WARN', c: 'st-warn' },
-        { n: 'driver.nftables', d: { tr: 'inet nlkfw @blocklist_v4 TTL=2h', en: 'inet nlkfw @blocklist_v4 TTL=2h' }, s: 'DROP', c: 'st-drop' }
-      ],
-      v: 'drop',
-      out: 'ACTION=DROP  ttl=2h  reason="ssh-brute recid=2"\nnft add element inet nlkfw blocklist_v4 { 203.0.113.44 timeout 2h }\naudit: sha256=8f4c...e912  chained=ok'
-    },
-    {
-      id: 'docker', label: { tr: 'Docker Egress', en: 'Docker Egress' },
-      req: 'IIF=br-a91f3e0c2b44  SRC=172.18.0.5  DST=1.1.1.1  DPT=443',
-      gates: [
-        { n: 'docker.discover', d: { tr: 'daemon.json & köprü eşleşti', en: 'Matched daemon.json & bridge' }, s: 'PASS', c: 'st-pass' },
-        { n: 'spoof_guard', d: { tr: 'iifname @docker_subnets_v4 doğrulandı', en: 'iifname @docker_subnets_v4 verified' }, s: 'PASS', c: 'st-pass' },
-        { n: 'DOCKER-USER', d: { tr: 'Dış zincir korunur · flush yok', en: 'Chain untouched · no flush' }, s: 'ALLOW', c: 'st-guard' }
-      ],
-      v: 'allow',
-      out: 'ACTION=ALLOW  reason="trusted docker bridge egress"\nforward: iifname @docker_bridges ip saddr @docker_subnets_v4 accept'
-    },
-    {
-      id: 'cve', label: { tr: 'CVE-2024-4577', en: 'CVE-2024-4577' },
-      req: 'GET /cgi-bin/php-cgi.exe?%add+allow_url_include%3d1  HTTP/1.1',
-      gates: [
-        { n: 'advisory.match', d: { tr: 'PHP CGI argüman enjeksiyonu', en: 'PHP CGI arg-injection signature' }, s: 'WARN', c: 'st-warn' },
-        { n: 'modsec.crs', d: { tr: 'CRS 932100 + sanal yama aktif', en: 'CRS 932100 + virtual patch' }, s: 'DROP', c: 'st-drop' },
-        { n: 'alert.webhook', d: { tr: 'Slack / Discord / Telegram', en: 'Slack / Discord / Telegram' }, s: 'SENT', c: 'st-guard' }
-      ],
-      v: 'drop',
-      out: 'ACTION=DROP  ttl=24h  cve="CVE-2024-4577"  backport=verify\nupgrade_hint: "Update PHP to >= 8.2.20 / 8.3.8"'
-    },
-    {
-      id: 'admin', label: { tr: 'Admin SSH', en: 'Admin SSH' },
-      req: 'POST /v1/bans  target=198.51.100.10  reason="mistaken rule"',
-      gates: [
-        { n: 'api.peer_ip', d: { tr: 'TLS 1.3 + allowed_ips onaylı', en: 'TLS 1.3 + allowed_ips verified' }, s: 'PASS', c: 'st-pass' },
-        { n: 'sessions.active', d: { tr: '/proc/net/tcp aktif SSH', en: 'Active SSH in /proc/net/tcp' }, s: 'GUARD', c: 'st-guard' },
-        { n: 'whitelist_guard', d: { tr: 'Kendi kendini kilitleme engellendi', en: 'Self-lockout refused' }, s: 'REFUSE', c: 'st-pass' }
-      ],
-      v: 'allow',
-      out: 'HTTP 409 Conflict  error="protected_by_whitelist_guard"\nreason: active SSH session detected for 198.51.100.10'
+  var mounted3D = false;
+  function init3D() {
+    if (mounted3D) {
+      setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 20);
+      return;
     }
-  ];
+    mounted3D = true;
+    import('/osfw-3d.js?v=f18c2f4').then(function (m) {
+      if (m && m.mountOSFWVault) m.mountOSFWVault();
+      else mounted3D = false;
+    }).catch(function () { mounted3D = false; });
+  }
 
-  var SDK = {
-    cli: '# Discover, score, verify & launch embedded console\nosfw discover\nosfw audit check\nosfw fim check --baseline /var/lib/nlkfw/fim.json\nosfw tls ports\nosfw container audit\nosfw ui --listen 127.0.0.1:9444',
-    node: 'import { TrustWallClient } from "./trustwall.mjs";\n\nconst osfw = new TrustWallClient({\n  baseUrl: "https://fw.example.com:9443",\n  token: process.env.OSFW_BAN_TOKEN,\n});\n\nawait osfw.ban("203.0.113.5", {\n  duration: "2h",\n  reason: "credential stuffing",\n  idempotencyKey: requestId,\n});',
-    php: '<?php\nrequire "TrustWallClient.php";\n\n$osfw = new TrustWallClient("https://fw.example.com:9443", getenv("OSFW_BAN_TOKEN"));\n$osfw->ban("203.0.113.5", "2h", "both", "wp-login brute", $requestId);',
-    python: 'from trustwall_api import TrustWallAPIClient\n\nosfw = TrustWallAPIClient("https://fw.example.com:9443", token=os.environ["OSFW_BAN_TOKEN"])\nosfw.ban_batch([\n    {"target": "203.0.113.5", "duration": "2h", "reason": "api abuse"}\n], idempotency_key="worker-batch-42")',
-    curl: '# Backend-only (never expose OSFW_BAN_TOKEN in browser JS)\ncurl -sS -X POST "https://fw.example.com:9443/v1/bans" \\\n  -H "Authorization: Bearer $OSFW_BAN_TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -H "Idempotency-Key: req-42" \\\n  -d \'{"target":"203.0.113.5","duration":"2h","reason":"saas abuse"}\''
-  };
-
-  var WIKI = [
-    {
-      id: 'install', grp: '01 / SETUP', tr: 'Kurulum & Paketler', en: 'Install & Packages',
-      toc: ['Release Assets', 'Linux (.deb/.rpm)', 'OS Matrix'],
-      body: {
-        tr: '<div class="doc-eyebrow">01 / SETUP</div><h1>Kurulum &amp; Paketler</h1><div id="liveAssets"></div><p><code>CGO_ENABLED=0</code> ile derlenen tek statik Go binary. Harici Python veya Perl bağımlılığı yoktur.</p><h2 id="s1">Linux (.deb / .rpm)</h2><pre><code># Ubuntu / Debian\nsudo dpkg -i osfw_*.deb\n\n# AlmaLinux / Rocky / CentOS / CloudLinux\nsudo rpm -Uvh osfw-*.rpm\n\n# İlk salt-okunur keşif\nosfw discover\nosfw audit check\nosfw ui --listen 127.0.0.1:9444</code></pre><h2 id="s2">OS Matrix</h2><div class="tbl-wrap"><table><thead><tr><th>Sistem</th><th>Sürücü</th><th>Durum</th></tr></thead><tbody><tr><td>Ubuntu / Debian</td><td>nftables</td><td class="c-ok">.deb READY</td></tr><tr><td>AlmaLinux / Rocky / CentOS</td><td>nftables (inet nlkfw)</td><td class="c-ok">.rpm READY</td></tr><tr><td>CentOS 7 (&lt; 5.4)</td><td>iptables + ipset</td><td class="c-ok">FALLBACK</td></tr><tr><td>Windows Server 2019–2025</td><td>netsh + wevtapi.dll</td><td class="c-ok">.exe + WiX MSI</td></tr></tbody></table></div>',
-        en: '<div class="doc-eyebrow">01 / SETUP</div><h1>Install &amp; Packages</h1><div id="liveAssets"></div><p>Single static Go binary compiled with <code>CGO_ENABLED=0</code>. Zero runtime dependencies.</p><h2 id="s1">Linux (.deb / .rpm)</h2><pre><code># Ubuntu / Debian\nsudo dpkg -i osfw_*.deb\n\n# AlmaLinux / Rocky / CentOS / CloudLinux\nsudo rpm -Uvh osfw-*.rpm\n\nosfw discover\nosfw audit check\nosfw ui --listen 127.0.0.1:9444</code></pre><h2 id="s2">OS Matrix</h2><div class="tbl-wrap"><table><thead><tr><th>OS</th><th>Driver</th><th>Package</th></tr></thead><tbody><tr><td>Ubuntu / Debian</td><td>nftables</td><td class="c-ok">.deb READY</td></tr><tr><td>AlmaLinux / Rocky / CentOS</td><td>nftables</td><td class="c-ok">.rpm READY</td></tr><tr><td>CentOS 7 (&lt; 5.4)</td><td>iptables + ipset</td><td class="c-ok">FALLBACK</td></tr><tr><td>Windows Server 2019–2025</td><td>netsh + wevtapi.dll</td><td class="c-ok">.exe + WiX MSI</td></tr></tbody></table></div>'
-      }
-    },
-    {
-      id: 'docker', grp: '02 / INFRA', tr: 'Docker & Kubernetes', en: 'Docker & Kubernetes',
-      toc: ['Auto Discovery', 'Spoof Guard'],
-      body: {
-        tr: '<div class="doc-eyebrow">02 / INFRASTRUCTURE</div><h1>Docker &amp; Kubernetes</h1><ul><li><code>docker0</code>, <code>docker_gwbridge</code>, <code>br-&lt;12hex&gt;</code> ve <code>daemon.json</code> 30 saniyede bir otomatik keşfedilir.</li><li><code>DOCKER-USER</code> zincirine dokunulmaz, <code>flush ruleset</code> çalıştırılmaz.</li><li><code>@docker_subnets_v4/_v6</code> yalnızca <code>iifname</code> köprü arayüzlerinde geçerlidir.</li><li><code>osfw container audit</code> ile <code>privileged</code>, <code>docker.sock</code>, host network/PID ve açık DB portları denetlenir.</li></ul>',
-        en: '<div class="doc-eyebrow">02 / INFRASTRUCTURE</div><h1>Docker &amp; Kubernetes</h1><ul><li>Auto-discovers bridges and <code>daemon.json</code> every 30s.</li><li>Never touches <code>DOCKER-USER</code> or runs <code>flush ruleset</code>.</li><li><code>osfw container audit</code> flags privileged containers, <code>docker.sock</code> mounts and exposed DB ports.</li></ul>'
-      }
-    },
-    {
-      id: 'waap', grp: '03 / SUITE', tr: 'WAAP, FIM, TLS & Mail', en: 'WAAP, FIM, TLS & Mail',
-      toc: ['Suite Commands'],
-      body: {
-        tr: '<div class="doc-eyebrow">03 / UNIFIED SUITE</div><h1>WAAP, FIM, TLS, Mail &amp; Incident</h1><pre><code>osfw waap analyze --log /var/log/nginx/access.log\nosfw malware scan --dir /var/www\nosfw fim init --paths /etc/nlkfw,/etc/ssh --out /var/lib/nlkfw/fim.json\nosfw fim check --baseline /var/lib/nlkfw/fim.json\nosfw persist check\nosfw tls check --target openserverfirewall.com:443\nosfw tls ports\nosfw mail check --domain example.com --selector default\nosfw container audit\nosfw incident collect --out osfw-incident.tar.gz</code></pre>',
-        en: '<div class="doc-eyebrow">03 / UNIFIED SUITE</div><h1>WAAP, FIM, TLS, Mail &amp; Incident</h1><pre><code>osfw waap analyze --log /var/log/nginx/access.log\nosfw malware scan --dir /var/www\nosfw fim init --paths /etc/nlkfw,/etc/ssh --out /var/lib/nlkfw/fim.json\nosfw fim check --baseline /var/lib/nlkfw/fim.json\nosfw persist check\nosfw tls check --target openserverfirewall.com:443\nosfw tls ports\nosfw mail check --domain example.com --selector default\nosfw container audit\nosfw incident collect --out osfw-incident.tar.gz</code></pre>'
-      }
-    },
-    {
-      id: 'api', grp: '04 / API', tr: 'SaaS API & OpenAPI', en: 'SaaS API & OpenAPI',
-      toc: ['Endpoints', 'Security Rule'],
-      body: {
-        tr: '<div class="doc-eyebrow">04 / AUTOMATION</div><h1>SaaS REST / MCP API &amp; OpenAPI 3.1</h1><div class="dl-strip"><a class="btn-sm-sq sig" href="/openapi.yaml" target="_blank" rel="noopener">OPENAPI 3.1 YAML ↗</a><a class="btn-sm-sq" href="https://github.com/openserverfirewall/osfw/tree/main/integrations/sdks" target="_blank" rel="noopener">CLIENT SDKS ↗</a></div><p><strong>Client Güvenlik Kuralı:</strong> Bearer token’ları asla tarayıcı JS tarafına koymayın. İstekleri <code>Browser → Backend → OSFW TLS 1.3+ API</code> akışıyla gönderin.</p><div class="tbl-wrap"><table><thead><tr><th>Metot</th><th>Uç Nokta</th><th>Scope</th></tr></thead><tbody><tr><td><code>GET</code></td><td><code>/v1/status</code></td><td>read</td></tr><tr><td><code>GET</code></td><td><code>/v1/bans</code></td><td>read</td></tr><tr><td><code>POST</code></td><td><code>/v1/bans</code></td><td>ban (Idempotency-Key)</td></tr><tr><td><code>POST</code></td><td><code>/v1/bans/batch</code></td><td>ban (1..100)</td></tr><tr><td><code>DELETE</code></td><td><code>/v1/bans?target=...</code></td><td>ban</td></tr><tr><td><code>GET</code></td><td><code>/v1/explain?ip=...</code></td><td>read</td></tr><tr><td><code>POST</code></td><td><code>/mcp</code></td><td>JSON-RPC MCP</td></tr></tbody></table></div>',
-        en: '<div class="doc-eyebrow">04 / AUTOMATION</div><h1>SaaS REST / MCP API &amp; OpenAPI 3.1</h1><div class="dl-strip"><a class="btn-sm-sq sig" href="/openapi.yaml" target="_blank" rel="noopener">OPENAPI 3.1 YAML ↗</a><a class="btn-sm-sq" href="https://github.com/openserverfirewall/osfw/tree/main/integrations/sdks" target="_blank" rel="noopener">CLIENT SDKS ↗</a></div><p><strong>Client Security Rule:</strong> Never expose Bearer tokens in browser JS. Route calls via <code>Browser → Backend → OSFW TLS 1.3+ API</code>.</p><div class="tbl-wrap"><table><thead><tr><th>Method</th><th>Endpoint</th><th>Scope</th></tr></thead><tbody><tr><td><code>GET</code></td><td><code>/v1/status</code></td><td>read</td></tr><tr><td><code>POST</code></td><td><code>/v1/bans</code></td><td>ban (Idempotency-Key)</td></tr><tr><td><code>POST</code></td><td><code>/v1/bans/batch</code></td><td>ban (1..100)</td></tr><tr><td><code>DELETE</code></td><td><code>/v1/bans?target=...</code></td><td>ban</td></tr><tr><td><code>GET</code></td><td><code>/v1/explain?ip=...</code></td><td>read</td></tr><tr><td><code>POST</code></td><td><code>/mcp</code></td><td>JSON-RPC MCP</td></tr></tbody></table></div>'
-      }
-    },
-    {
-      id: 'security', grp: '05 / TRUST', tr: 'Zero-Trust & Fleet Hub', en: 'Zero-Trust & Fleet Hub',
-      toc: ['Supply Chain', 'Fleet Hub'],
-      body: {
-        tr: '<div class="doc-eyebrow">05 / TRUST MODEL</div><h1>Zero-Trust Supply Chain &amp; Hub</h1><ul><li><strong>M-of-N Ed25519 eşik imzası</strong> + 72 saat istemci soak window.</li><li><strong>Veri-only feed</strong> — <code>DisallowUnknownFields()</code> + RE2 lineer-zamanlı regex.</li><li><strong>SHA-256 hash zincirli audit log</strong> + <code>osfw self-check</code>.</li><li><strong>Fleet Hub (<code>osfw hub serve</code>):</strong> Merkezi skor/ban özeti; her sunucuda yerel <code>WhitelistGuard</code> egemenliği korunur.</li></ul>',
-        en: '<div class="doc-eyebrow">05 / TRUST MODEL</div><h1>Zero-Trust Supply Chain &amp; Hub</h1><ul><li><strong>M-of-N Ed25519 quorum signatures</strong> + 72h client soak window.</li><li><strong>Data-only feeds</strong> with <code>DisallowUnknownFields()</code> and linear-time RE2.</li><li><strong>SHA-256 hash-chained audit logs</strong> + <code>osfw self-check</code>.</li><li><strong>Fleet Hub (<code>osfw hub serve</code>):</strong> Advisory posture aggregation with local <code>WhitelistGuard</code> sovereignty.</li></ul>'
-      }
+  function switchView(v) {
+    if (!VIEW_NAMES[v]) v = '3d';
+    curView = v;
+    if (location.hash !== '#/' + v) location.hash = '#/' + v;
+    document.getElementById('crumb').textContent = VIEW_NAMES[v];
+    document.querySelectorAll('.view').forEach(function (el) { el.classList.toggle('active', el.id === 'view-' + v); });
+    document.querySelectorAll('.rail-btn[data-view]').forEach(function (b) { b.classList.toggle('active', b.dataset.view === v); });
+    if (v === '3d') init3D();
+    if (v === 'cli') {
+      var ti = document.getElementById('termInput');
+      if (ti) setTimeout(function () { ti.focus(); }, 60);
     }
-  ];
+  }
+
+  function appendTerm(cmd, output) {
+    var box = document.getElementById('termOut');
+    var wrap = document.createElement('div');
+    wrap.className = 'term-line';
+    var cls = output.indexOf('findings=0') !== -1 || output.indexOf('ok=true') !== -1 ? 'term-ok' : (output.indexOf('unknown') !== -1 ? 'term-bad' : '');
+    wrap.innerHTML = '<div><span class="term-prompt">root@osfw-node:~#</span> ' + esc(cmd) + '</div><div class="' + cls + '">' + esc(output) + '</div>';
+    box.appendChild(wrap);
+    box.scrollTop = box.scrollHeight;
+  }
 
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
-  function flashCopy(btn, txt) {
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(function () {});
-    var prev = btn.textContent;
-    btn.textContent = 'OK';
-    setTimeout(function () { btn.textContent = prev; }, 1100);
+  function runCLI(raw) {
+    var cmd = String(raw || '').trim();
+    if (!cmd) return;
+    termHistory.unshift(cmd);
+    histIdx = -1;
+    if (cmd === 'clear') { document.getElementById('termOut').innerHTML = ''; return; }
+    var res = CLI_REPLIES[cmd] || ('unknown command "' + cmd + '" — type "help" to list simulated OSFW commands.');
+    appendTerm(cmd, res);
   }
 
-  function renderTrace() {
-    var sc = SCENARIOS[0];
-    for (var i = 0; i < SCENARIOS.length; i++) if (SCENARIOS[i].id === activeSim) sc = SCENARIOS[i];
-    var tabs = SCENARIOS.map(function (s) {
-      return '<button type="button" class="sim-tab ' + (s.id === activeSim ? 'active' : '') + '" data-sim="' + s.id + '">' + s.label[lang] + '</button>';
+  function renderLab() {
+    var sc = LAB.filter(function (x) { return x.id === selLab; })[0] || LAB[0];
+    document.getElementById('labTabs').innerHTML = LAB.map(function (x) {
+      return '<button type="button" class="pill ' + (x.id === selLab ? 'active' : '') + '" data-lab="' + x.id + '">' + x.label + '</button>';
     }).join('');
-    var gates = sc.gates.map(function (g) {
-      return '<div class="t-gate"><span class="gn">' + g.n + '</span><span class="gd">' + g.d[lang] + '</span><span class="gs ' + g.c + '">' + g.s + '</span></div>';
+    document.getElementById('labReq').textContent = sc.req;
+    document.getElementById('labGates').innerHTML = sc.gates.map(function (g) {
+      return '<div class="gate-row"><span><strong>' + g[0] + '</strong> · <span style="color:var(--muted)">' + g[1] + '</span></span><span class="badge ' + g[3] + '">' + g[2] + '</span></div>';
     }).join('');
-    return '<div class="trace-wrap"><div class="trace-bar"><div class="trace-tabs">' + tabs + '</div><span style="font-family:var(--mono);font-size:10.5px;color:#94a3b8">POLICY TRACE ENGINE</span></div><div class="trace-body"><div class="trace-req">' + esc(sc.req) + '</div><div class="trace-gates">' + gates + '</div><div class="trace-out ' + (sc.v === 'allow' ? 'is-allow' : '') + '">' + esc(sc.out) + '</div></div></div>';
+    document.getElementById('labOut').textContent = sc.out;
   }
 
-  function renderHome() {
-    var tr = lang === 'tr';
-    var cmd = 'osfw discover && osfw audit check && osfw ui';
-    var sdkTabs = [['cli', 'CLI'], ['node', 'NODE'], ['php', 'PHP'], ['python', 'PYTHON'], ['curl', 'CURL']].map(function (x) {
-      return '<button type="button" class="sdk-tab ' + (activeSDK === x[0] ? 'active' : '') + '" data-sdk="' + x[0] + '">' + x[1] + '</button>';
-    }).join('');
-
-    return '<section class="hero-top"><div class="container">'
-      + '<div class="hero-kicker"><span class="live-dot">' + (tr ? 'AÇIK KAYNAK SUNUCU SAVUNMA KILAVUZU' : 'OPEN-SOURCE SERVER DEFENSE MANUAL') + '</span><span>APACHE-2.0 · CGO_ENABLED=0 · 42/42 GO TESTS PASS</span></div>'
-      + '<h1 class="hero-title">' + (tr ? 'Sunucularınız ile internet arasında duran <em>tek statik</em> savunma çekirdeği.' : 'One static binary <em>standing</em> between your servers and the internet.') + '</h1>'
-      + '</div></section>'
-
-      + '<section class="hero-split-wrap"><div class="hero-split">'
-      + '<div class="spec-col"><div>'
-      + '<p class="lead">' + (tr
-        ? 'Firewall, Docker/K8s koruması, WAAP, CVE takibi, FIM, TLS/Mail denetimi ve merkezi filo yönetimi tek bir denetlenebilir Go binary içinde birleşti.'
-        : 'Stateful firewall, Docker/K8s guard, WAAP, CVE tracking, FIM, TLS/mail auditing and fleet hub unified inside one auditable static Go binary.') + '</p>'
-      + '<div class="cta-pair"><a class="btn-sq primary" href="#/install">' + (tr ? 'Paketleri İndir →' : 'Download Packages →') + '</a><a class="btn-sq" href="/openapi.yaml" target="_blank" rel="noopener">OpenAPI 3.1</a></div>'
-      + '<div class="cmd-line"><code><span class="prompt">$</span>' + cmd + '</code><button type="button" class="cp" data-copy="' + cmd + '">COPY</button></div>'
-      + '</div>'
-      + '<div class="spec-ledger">'
-      + '<div class="spec-row"><span class="k">' + (tr ? 'Paketler' : 'Packages') + '</span><span class="v">.DEB / .RPM / .EXE</span></div>'
-      + '<div class="spec-row"><span class="k">' + (tr ? 'Çekirdek' : 'Core') + '</span><span class="v">nftables · ipset · netsh</span></div>'
-      + '<div class="spec-row"><span class="k">' + (tr ? 'Tedarik Zinciri' : 'Supply Chain') + '</span><span class="v">M-of-N Ed25519 + 72h</span></div>'
-      + '<div class="spec-row"><span class="k">' + (tr ? 'Testler' : 'Verification') + '</span><span class="v">42/42 PASS · CI nft -c</span></div>'
-      + '</div></div>'
-      + '<div class="viewport-col">'
-      + '<div class="vp-bar"><span class="vp-tag">OSFW TIER-4 DATA CENTER HALL · WEBGL PBR</span>'
-      + '<div class="vp-btns">'
-      + '<button type="button" class="f-btn active" data-fmode="normal">' + (tr ? 'Normal' : 'Normal') + '</button>'
-      + '<button type="button" class="f-btn" data-fmode="ddos">DDoS</button>'
-      + '<button type="button" class="f-btn" data-fmode="docker">Docker</button>'
-      + '<button type="button" class="f-btn active" data-fcam="orbit">Orbit</button>'
-      + '<button type="button" class="f-btn" data-fcam="top">Top</button>'
-      + '<button type="button" class="f-btn" data-fcam="close">Close</button>'
-      + '<button type="button" class="f-btn" id="fPauseBtn">||</button>'
-      + '</div></div>'
-      + '<div class="fortress-stage" id="fortressStage"><canvas id="fortressCanvas" aria-label="Interactive 3D Tier-4 Data Center Defense Hall"></canvas></div>'
-      + '<div class="vp-foot"><div class="vp-stats"><span>BLK/S <b id="hudBlk" class="bad">18</b></span><span>ALLOW/S <b id="hudAll" class="ok">142</b></span><span>REFLECTOR · IBL · GLSL</span></div><span>' + (tr ? 'SÜRÜKLE: DÖNDÜR' : 'DRAG: ORBIT') + '</span></div>'
-      + '</div></div></section>'
-
-      + '<section class="sec"><div class="container">'
-      + '<div class="sec-hd"><span class="sec-num">01 / MODULES</span><h2>' + (tr ? 'Altı modül, <em>tek ikili</em> dosya.' : 'Six modules, <em>one binary</em> specification.') + '</h2></div>'
-      + '<div class="ledger">'
-      + '<div class="ledger-row"><span class="l-idx">01</span><span class="l-name">Stateful Firewall &amp; IPS</span><span class="l-desc">' + (tr ? 'Linux nftables, legacy iptables+ipset, csf_coexist ve Windows Server native Event Log + SDDL Named Pipe IPC.' : 'Linux nftables, legacy iptables+ipset, csf_coexist and Windows Server Event Log + SDDL Named Pipe IPC.') + '</span><span class="l-tag">L3 / L4</span></div>'
-      + '<div class="ledger-row"><span class="l-idx">02</span><span class="l-name">Docker &amp; K8s Guard</span><span class="l-desc">' + (tr ? 'Otomatik köprü keşfi (30 sn), iifname spoof koruması, DOCKER-USER uyumu ve privileged/docker.sock denetimi.' : '30s bridge discovery, iifname spoof protection, DOCKER-USER safety and privileged/docker.sock auditing.') + '</span><span class="l-tag">CONTAINER</span></div>'
-      + '<div class="ledger-row"><span class="l-idx">03</span><span class="l-name">WAAP, Jails &amp; CVE</span><span class="l-desc">' + (tr ? 'API keşfi/BOLA, FCrDNS bot doğrulama, Fail2Ban jail uyumu, ModSecurity CRS tuner, webshell ve backport-farkındalıklı CVE takibi.' : 'API discovery/BOLA, FCrDNS bot checks, Fail2Ban jails, ModSecurity CRS tuner, webshell & backport-aware CVEs.') + '</span><span class="l-tag">L7 / WAAP</span></div>'
-      + '<div class="ledger-row"><span class="l-idx">04</span><span class="l-name">FIM &amp; Persistence Audit</span><span class="l-desc">' + (tr ? 'Symlink-safe SHA-256 dosya bütünlüğü baz çizgisi, SUID/SGID alarmı, cron/systemd/authorized_keys ve /tmp yürütülebilir tespiti.' : 'Symlink-safe SHA-256 baseline, SUID/SGID drift, cron/systemd/authorized_keys and /tmp executable scanning.') + '</span><span class="l-tag">HOST</span></div>'
-      + '<div class="ledger-row"><span class="l-idx">05</span><span class="l-name">TLS, Mail &amp; Exposed Ports</span><span class="l-desc">' + (tr ? 'Sertifika bitiş ve TLS &lt; 1.2 uyarısı, SPF/DKIM/DMARC + mailq denetimi, 0.0.0.0 üzerinde açık DB/cache port tespiti.' : 'Certificate expiry & TLS < 1.2 alerts, SPF/DKIM/DMARC + mailq checks, wildcard DB/cache listener detection.') + '</span><span class="l-tag">CRYPTO</span></div>'
-      + '<div class="ledger-row"><span class="l-idx">06</span><span class="l-name">Fleet Hub &amp; Incident Kit</span><span class="l-desc">' + (tr ? 'Merkezi node skor/ban özeti (osfw hub serve), tek komut SHA-256 manifestli .tar.gz adli kanıt paketi ve REST/MCP API.' : 'Central posture hub (osfw hub serve), SHA-256 manifested .tar.gz forensic bundle and scoped REST/MCP API.') + '</span><span class="l-tag">OPS</span></div>'
-      + '</div></div></section>'
-
-      + '<section class="sec alt"><div class="container">'
-      + '<div class="sec-hd"><span class="sec-num">02 / TRACE</span><h2>' + (tr ? 'Karar zincirini <em>canlı</em> inceleyin.' : 'Inspect the decision chain <em>live.</em>') + '</h2></div>'
-      + renderTrace()
-      + '</div></section>'
-
-      + '<section class="sec"><div class="container">'
-      + '<div class="sec-hd"><span class="sec-num">03 / CONSOLIDATION</span><h2>' + (tr ? 'Beş kırılgan betik yerine <em>tek</em> motor.' : 'Replace five fragile scripts with <em>one.</em>') + '</h2></div>'
-      + '<div class="cons-split">'
-      + '<div class="cons-pane old"><h3><span>LEGACY STACK</span><span>5+ DAEMONS</span></h3><ul><li><span>CSF / LFD</span><code>Perl / CGI</code></li><li><span>Fail2Ban</span><code>Python</code></li><li><span>ModSecurity Tuner</span><code>Manual</code></li><li><span>AIDE / rkhunter / testssl</span><code>Separate cron</code></li><li><span>Docker Egress</span><code>Breaks frequently</code></li></ul></div>'
-      + '<div class="cons-pane"><h3><span>OPEN SERVER FIREWALL</span><span>1 STATIC GO BINARY</span></h3><ul><li><span>nftables / ipset / netsh</span><code>CI nft -c verified</code></li><li><span>Jails + JA4 + Correlation</span><code>Built-in</code></li><li><span>WAAP + CRS + RBL + CVE</span><code>Built-in</code></li><li><span>FIM + Persist + TLS + Mail</span><code>Built-in</code></li><li><span>Docker/K8s + Hub + Incident</span><code>Auto + Safe</code></li></ul></div>'
-      + '</div></div></section>'
-
-      + '<section class="sec alt"><div class="container">'
-      + '<div class="sec-hd"><span class="sec-num">04 / CLIENT SDK</span><h2>' + (tr ? 'Sunucu tarafından <em>tek çağrı.</em>' : 'Backend-only <em>drop-in</em> SDKs.') + '</h2></div>'
-      + '<div class="sdk-box"><div class="sdk-top"><div class="sdk-tabs">' + sdkTabs + '</div><button type="button" class="cp" data-copy-code="1">COPY</button></div><pre><code id="sdkCode">' + esc(SDK[activeSDK]) + '</code></pre></div>'
-      + '</div></section>';
-  }
-
-  function fillAssets() {
-    var el = document.getElementById('liveAssets');
-    var d = window.__osfwRel;
-    if (!el || !d || !d.assets || !d.assets.length) return;
-    var pick = d.assets.filter(function (a) {
-      return a.name === 'osfw-linux-amd64' || a.name === 'osfw-linux-arm64' || a.name === 'osfw-windows-amd64.exe' || a.name === 'SHA256SUMS' || /\.deb$|\.rpm$/.test(a.name);
-    });
-    if (!pick.length) return;
-    el.innerHTML = '<div class="dl-strip">' + pick.map(function (a) {
-      var mb = a.size > 1048576 ? (a.size / 1048576).toFixed(1) + ' MB' : a.size + ' B';
-      return '<a class="btn-sm-sq" href="' + a.browser_download_url + '" target="_blank" rel="noopener">' + a.name + ' (' + mb + ')</a>';
-    }).join('') + '</div>';
-  }
-
-  function renderDocs(page) {
-    var q = wikiQuery.toLowerCase();
-    var filtered = WIKI.filter(function (w) { return !q || (w[lang] + ' ' + w.body[lang]).toLowerCase().indexOf(q) !== -1; });
-    var active = WIKI[0];
-    for (var i = 0; i < WIKI.length; i++) if (WIKI[i].id === page) active = WIKI[i];
-    var lg = '';
-    var side = filtered.map(function (w) {
-      var h = '';
-      if (w.grp !== lg) { lg = w.grp; h = '<div class="d-grp">' + w.grp + '</div>'; }
-      return h + '<a href="#/' + w.id + '" class="' + (w.id === active.id ? 'active' : '') + '">' + w[lang] + '</a>';
-    }).join('');
-    var toc = active.toc.map(function (t, i) { return '<a href="#/' + active.id + '" data-scroll="s' + (i + 1) + '">' + t + '</a>'; }).join('');
-    return '<div class="docs-grid"><aside class="d-side"><input id="wikiSearch" type="search" value="' + esc(wikiQuery) + '" placeholder="' + (lang === 'tr' ? 'ARA...' : 'SEARCH...') + '">' + side + '</aside><article class="d-art">' + active.body[lang] + '</article><div class="d-toc"><div class="t-hd">' + (lang === 'tr' ? 'İÇİNDEKİLER' : 'ON THIS PAGE') + '</div>' + toc + '<br><a href="#/">← INDEX</a></div></div>';
-  }
-
-  function init3D() {
-    import('/osfw-3d.js?v=f18c2f4').then(function (m) {
-      if (m && m.mountOSFWVault) m.mountOSFWVault();
-    }).catch(function () {});
-  }
-
-  function render() {
-    var page = (location.hash || '#/').replace(/^#\/?/, '') || 'home';
-    var links = document.querySelectorAll('#topNav a, #mobileNav a');
-    for (var i = 0; i < links.length; i++) links[i].classList.toggle('active', links[i].dataset.p === page);
-    var app = document.getElementById('app');
-    if (page === 'home') {
-      app.innerHTML = renderHome();
-      init3D();
+  function renderDL() {
+    var tag = releaseData.tag_name || 'v1.2.6';
+    var ver = tag.replace(/^v/, '');
+    document.getElementById('relTag').textContent = tag;
+    document.getElementById('sbVer').textContent = 'OSFW ' + tag;
+    var fname = '', cmd = '';
+    if (selOS === 'deb') {
+      fname = 'osfw_' + ver + '_' + selArch + '.deb';
+      cmd = 'curl -fsSL -O https://github.com/openserverfirewall/osfw/releases/download/' + tag + '/' + fname + '\nsudo dpkg -i ' + fname + ' && sudo osfw discover';
+    } else if (selOS === 'rpm') {
+      var ra = selArch === 'arm64' ? 'aarch64' : 'x86_64';
+      fname = 'osfw-' + ver + '-1.' + ra + '.rpm';
+      cmd = 'curl -fsSL -O https://github.com/openserverfirewall/osfw/releases/download/' + tag + '/' + fname + '\nsudo rpm -Uvh ' + fname + ' && sudo osfw discover';
+    } else if (selOS === 'win') {
+      fname = 'osfw-windows-amd64.exe';
+      cmd = 'Invoke-WebRequest "https://github.com/openserverfirewall/osfw/releases/download/' + tag + '/' + fname + '" -OutFile osfw.exe\n.\\osfw.exe discover';
     } else {
-      var hadFocus = document.activeElement && document.activeElement.id === 'wikiSearch';
-      app.innerHTML = renderDocs(page);
-      fillAssets();
-      var s = document.getElementById('wikiSearch');
-      if (s) {
-        if (hadFocus) { s.focus(); s.setSelectionRange(wikiQuery.length, wikiQuery.length); }
-        s.oninput = function (e) { wikiQuery = e.target.value; render(); };
-      }
+      fname = 'osfw-linux-' + selArch;
+      cmd = 'curl -fsSL -O https://github.com/openserverfirewall/osfw/releases/download/' + tag + '/' + fname + '\nchmod +x ' + fname + ' && sudo ./' + fname + ' discover';
+    }
+    document.getElementById('dlCmd').textContent = cmd;
+    document.getElementById('dlDirect').href = 'https://github.com/openserverfirewall/osfw/releases/download/' + tag + '/' + fname;
+    var rows = (releaseData.assets || []).map(function (a) {
+      var mb = a.size > 1048576 ? (a.size / 1048576).toFixed(1) + ' MB' : a.size + ' B';
+      var dg = a.digest ? a.digest.slice(0, 22) + '...' : '—';
+      return '<tr><td><a class="sb-link" href="' + a.browser_download_url + '" target="_blank" rel="noopener">' + a.name + '</a></td><td>' + mb + '</td><td><code>' + dg + '</code></td></tr>';
+    }).join('');
+    document.getElementById('assetTable').innerHTML = rows ? '<table class="tbl"><thead><tr><th>Asset</th><th>Size</th><th>Digest</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<span style="font-family:var(--mono);font-size:12px;color:var(--muted)">Loading live release assets from GitHub...</span>';
+  }
+
+  function renderSDK() {
+    document.getElementById('sdkTabs').innerHTML = [['node', 'Node.js / TS'], ['php', 'PHP / Laravel'], ['python', 'Python HTTP'], ['curl', 'cURL']].map(function (x) {
+      return '<button type="button" class="pill ' + (x[0] === selSDK ? 'active' : '') + '" data-sdk="' + x[0] + '">' + x[1] + '</button>';
+    }).join('');
+    document.getElementById('sdkCode').textContent = SDKS[selSDK];
+  }
+
+  function openPalette() {
+    document.getElementById('cmdkModal').classList.add('open');
+    var pi = document.getElementById('palInput');
+    pi.value = '';
+    renderPalette('');
+    setTimeout(function () { pi.focus(); }, 20);
+  }
+  function closePalette() { document.getElementById('cmdkModal').classList.remove('open'); }
+  function renderPalette(q) {
+    var ql = q.toLowerCase();
+    var items = PALETTE.filter(function (p) { return !ql || (p.label + ' ' + p.grp).toLowerCase().indexOf(ql) !== -1; });
+    document.getElementById('palList').innerHTML = items.map(function (p, i) {
+      return '<button type="button" class="pal-item" data-pal="' + PALETTE.indexOf(p) + '"><span>' + p.label + '</span><span class="grp">' + p.grp + '</span></button>';
+    }).join('');
+  }
+
+  // Live streaming feed inside 3D cockpit
+  var FEED_IPS = ['203.0.113.44', '198.51.100.81', '192.0.2.17', '172.18.0.5', '203.0.113.9', '198.51.100.12'];
+  var FEED_REASONS = [['DROP', 'ssh-brute'], ['DROP', 'cve-4577'], ['ALLOW', 'docker-egress'], ['DROP', 'bola-enum'], ['ALLOW', 'whitelist-ok']];
+  var feedData = [];
+  function tickFeed() {
+    var r = FEED_REASONS[Math.floor(Math.random() * FEED_REASONS.length)];
+    var ip = FEED_IPS[Math.floor(Math.random() * FEED_IPS.length)];
+    feedData.unshift({ ip: ip, act: r[0], why: r[1] });
+    if (feedData.length > 5) feedData.pop();
+    var el = document.getElementById('liveFeed');
+    if (el) {
+      el.innerHTML = feedData.map(function (f) {
+        return '<div class="feed-item"><span class="ip">' + f.ip + '</span><span style="color:#94a3b8">' + f.why + '</span><span class="' + (f.act === 'DROP' ? 'act-drop' : 'act-ok') + '">' + f.act + '</span></div>';
+      }).join('');
     }
   }
+  for (var fi = 0; fi < 5; fi++) tickFeed();
+  setInterval(tickFeed, 2200);
 
+  // Event delegation
   document.addEventListener('click', function (e) {
-    var sim = e.target.closest('[data-sim]');
-    if (sim) { activeSim = sim.dataset.sim; render(); return; }
-    var sdk = e.target.closest('[data-sdk]');
-    if (sdk) { activeSDK = sdk.dataset.sdk; render(); return; }
-    var cp = e.target.closest('[data-copy]');
-    if (cp) { flashCopy(cp, cp.dataset.copy); return; }
-    var cpc = e.target.closest('[data-copy-code]');
-    if (cpc) { var el = document.getElementById('sdkCode'); if (el) flashCopy(cpc, el.textContent); return; }
-    var sc = e.target.closest('[data-scroll]');
-    if (sc) { e.preventDefault(); var t = document.getElementById(sc.dataset.scroll); if (t) t.scrollIntoView({ behavior: 'smooth' }); return; }
-    if (e.target.closest('#mobileNav a') || e.target.closest('#mobileDrawer .m-ctl')) closeDrawer();
+    var rv = e.target.closest('[data-view]'); if (rv) { switchView(rv.dataset.view); return; }
+    var go = e.target.closest('[data-go]'); if (go) { switchView(go.dataset.go); return; }
+    var tc = e.target.closest('[data-cmd]'); if (tc) { runCLI(tc.dataset.cmd); return; }
+    var lb = e.target.closest('[data-lab]'); if (lb) { selLab = lb.dataset.lab; renderLab(); return; }
+    var ob = e.target.closest('[data-os]'); if (ob) { selOS = ob.dataset.os; document.querySelectorAll('[data-os]').forEach(function (x) { x.classList.toggle('active', x === ob); }); renderDL(); return; }
+    var ab = e.target.closest('[data-arch]'); if (ab) { selArch = ab.dataset.arch; document.querySelectorAll('[data-arch]').forEach(function (x) { x.classList.toggle('active', x === ab); }); renderDL(); return; }
+    var sb = e.target.closest('[data-sdk]'); if (sb) { selSDK = sb.dataset.sdk; renderSDK(); return; }
+    var pi = e.target.closest('[data-pal]'); if (pi) { closePalette(); PALETTE[Number(pi.dataset.pal)].fn(); return; }
+    if (e.target.id === 'cmdkModal') closePalette();
   });
 
-  var menuBtn = document.getElementById('menuBtn');
-  var drawer = document.getElementById('mobileDrawer');
-  function closeDrawer() {
-    if (drawer) { drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); }
-    if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
-  }
-  if (menuBtn && drawer) {
-    menuBtn.onclick = function () {
-      var open = drawer.classList.toggle('open');
-      drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
-      menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    };
-  }
+  document.getElementById('cmdkBtn').onclick = openPalette;
+  document.getElementById('palInput').oninput = function (e) { renderPalette(e.target.value); };
   document.getElementById('themeBtn').onclick = function () { applyTheme(theme === 'dark' ? 'light' : 'dark'); };
   document.getElementById('langBtn').onclick = function () { applyLang(lang === 'tr' ? 'en' : 'tr'); };
-  window.addEventListener('hashchange', function () { closeDrawer(); render(); window.scrollTo({ top: 0, behavior: 'auto' }); });
+  document.getElementById('copyLabBtn').onclick = function () { copyTxt(this, document.getElementById('labOut').textContent); };
+  document.getElementById('copyDlBtn').onclick = function () { copyTxt(this, document.getElementById('dlCmd').textContent); };
+  document.getElementById('copySdkBtn').onclick = function () { copyTxt(this, document.getElementById('sdkCode').textContent); };
 
+  document.getElementById('termForm').onsubmit = function (e) {
+    e.preventDefault();
+    var inp = document.getElementById('termInput');
+    runCLI(inp.value);
+    inp.value = '';
+  };
+  document.getElementById('termInput').onkeydown = function (e) {
+    if (e.key === 'ArrowUp' && termHistory.length) {
+      e.preventDefault();
+      histIdx = Math.min(histIdx + 1, termHistory.length - 1);
+      this.value = termHistory[histIdx];
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      histIdx = Math.max(histIdx - 1, -1);
+      this.value = histIdx === -1 ? '' : termHistory[histIdx];
+    }
+  };
+
+  window.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
+    if (e.key === 'Escape') closePalette();
+  });
+
+  window.addEventListener('hashchange', function () {
+    var h = (location.hash || '#/3d').replace(/^#\/?/, '');
+    if (VIEW_NAMES[h] && h !== curView) switchView(h);
+  });
+
+  // Boot workbench
   applyTheme(theme);
   applyLang(lang);
+  appendTerm('osfw version', 'Open Server Firewall (OSFW) 1.2.6 — Simulated browser console ready.\nType "help" or click any quick-run command above.');
+  renderLab();
+  renderDL();
+  renderSDK();
+
+  var startHash = (location.hash || '#/3d').replace(/^#\/?/, '');
+  switchView(VIEW_NAMES[startHash] ? startHash : '3d');
 
   fetch('/api/latest-release').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-    if (d && d.tag_name) {
-      window.__osfwRel = d;
-      fillAssets();
-      var lv = document.getElementById('liveVer');
-      if (lv) lv.textContent = d.tag_name;
-    }
+    if (d && d.tag_name) { releaseData = d; renderDL(); }
   }).catch(function () {});
 })();
 </script>
