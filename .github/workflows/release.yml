@@ -50,4 +50,5 @@ jobs:
           generate_release_notes: true
           files: |
             dist/osfw-*
+            dist/osfw_*
             dist/SHA256SUMS

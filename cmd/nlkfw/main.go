@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/openserverfirewall/osfw/internal/core"
 	"github.com/openserverfirewall/osfw/internal/correlate"
 	"github.com/openserverfirewall/osfw/internal/docker"
+	"github.com/openserverfirewall/osfw/internal/fim"
 	"github.com/openserverfirewall/osfw/internal/firewall"
 	linuxfw "github.com/openserverfirewall/osfw/internal/firewall/linux"
 	winfw "github.com/openserverfirewall/osfw/internal/firewall/windows"
@@ -36,10 +38,12 @@ import (
 	"github.com/openserverfirewall/osfw/internal/modsec"
 	"github.com/openserverfirewall/osfw/internal/osdetect"
 	"github.com/openserverfirewall/osfw/internal/outbound"
+	"github.com/openserverfirewall/osfw/internal/persist"
 	"github.com/openserverfirewall/osfw/internal/policy"
 	"github.com/openserverfirewall/osfw/internal/reputation"
 	"github.com/openserverfirewall/osfw/internal/selfcheck"
 	"github.com/openserverfirewall/osfw/internal/store"
+	"github.com/openserverfirewall/osfw/internal/tlscheck"
 	"github.com/openserverfirewall/osfw/internal/tui"
 	"github.com/openserverfirewall/osfw/internal/ui"
 	"github.com/openserverfirewall/osfw/internal/updater"
@@ -98,6 +102,12 @@ func main() {
 		err = cmdOutbound(os.Args[2:])
 	case "self-check":
 		err = cmdSelfCheck(os.Args[2:])
+	case "fim":
+		err = cmdFIM(os.Args[2:])
+	case "persist":
+		err = cmdPersist(os.Args[2:])
+	case "tls":
+		err = cmdTLS(os.Args[2:])
 	case "status":
 		err = cmdStatus(os.Args[2:])
 	case "top":
@@ -124,7 +134,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: osfw <version|discover|inventory|advisory|waap|malware|rbl|jails|modsec|sysctl|outbound|self-check|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
+	fmt.Fprintln(os.Stderr, "usage: osfw <version|discover|inventory|advisory|waap|malware|rbl|jails|modsec|sysctl|outbound|fim|persist|tls|self-check|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -1341,6 +1351,123 @@ func cmdOutbound(args []string) error {
 			f.Severity, f.Category, f.LocalPort, f.RemoteIP, f.RemotePort, f.UID, f.Reason)
 	}
 	return nil
+}
+
+func cmdFIM(args []string) error {
+	if len(args) < 1 {
+		return fmt.Errorf("usage: osfw fim <init|check> [flags]")
+	}
+	sub := args[0]
+	fs := flag.NewFlagSet("fim "+sub, flag.ContinueOnError)
+	pathsFlag := fs.String("paths", "/etc/nlkfw,/etc/ssh", "comma-separated paths to baseline")
+	outPath := fs.String("out", "/var/lib/nlkfw/fim.json", "baseline JSON output path")
+	basePath := fs.String("baseline", "/var/lib/nlkfw/fim.json", "baseline JSON path to compare")
+	asJSON := fs.Bool("json", false, "output JSON")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	switch sub {
+	case "init":
+		var roots []string
+		for _, p := range strings.Split(*pathsFlag, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				roots = append(roots, p)
+			}
+		}
+		b, skipped, err := fim.BuildBaseline(roots, 0)
+		if err != nil {
+			return err
+		}
+		if err := fim.SaveBaseline(*outPath, b); err != nil {
+			return err
+		}
+		if *asJSON {
+			return printOut(map[string]any{"ok": true, "baseline": *outPath, "files": len(b.Files), "skipped": skipped}, true)
+		}
+		fmt.Printf("FIM baseline saved: %s (files=%d skipped=%d)\n", *outPath, len(b.Files), skipped)
+		return nil
+	case "check":
+		b, err := fim.LoadBaseline(*basePath)
+		if err != nil {
+			return err
+		}
+		rep, err := fim.Verify(b, 0)
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			return printOut(rep, true)
+		}
+		fmt.Printf("FIM Check: ok=%v baseline=%d current=%d changes=%d\n", rep.OK, rep.Baseline, rep.Current, len(rep.Changes))
+		for _, c := range rep.Changes {
+			fmt.Printf("  [%-8s/%-12s] %s (%s)\n", c.Severity, c.Kind, c.Path, c.Detail)
+		}
+		return nil
+	default:
+		return fmt.Errorf("unknown fim subcommand %q (expected init|check)", sub)
+	}
+}
+
+func cmdPersist(args []string) error {
+	if len(args) < 1 || args[0] != "check" {
+		return fmt.Errorf("usage: osfw persist check [--json]")
+	}
+	fs := flag.NewFlagSet("persist check", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "output JSON")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	finds := persist.ScanLive()
+	if *asJSON {
+		return printOut(finds, true)
+	}
+	fmt.Printf("Persistence & Staging Check: findings=%d\n", len(finds))
+	for _, f := range finds {
+		fmt.Printf("  [%-8s/%-15s] %s:%d %s\n", f.Severity, f.Category, f.Path, f.Line, f.Detail)
+	}
+	return nil
+}
+
+func cmdTLS(args []string) error {
+	if len(args) < 1 {
+		return fmt.Errorf("usage: osfw tls <check|ports> [flags]")
+	}
+	sub := args[0]
+	fs := flag.NewFlagSet("tls "+sub, flag.ContinueOnError)
+	target := fs.String("target", "", "host:port endpoint to inspect (for check)")
+	serverName := fs.String("servername", "", "optional TLS SNI override")
+	asJSON := fs.Bool("json", false, "output JSON")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	switch sub {
+	case "check":
+		if *target == "" {
+			return fmt.Errorf("--target is required (e.g. openserverfirewall.com:443)")
+		}
+		rep, err := tlscheck.InspectTLS(*target, *serverName, 5*time.Second)
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			return printOut(rep, true)
+		}
+		fmt.Printf("TLS Check [%s]: %s | %s | expires in %d days (%s)\n",
+			rep.Severity, rep.Target, rep.TLSVersion, rep.DaysRemaining, rep.NotAfter.Format("2006-01-02"))
+		return nil
+	case "ports":
+		finds := tlscheck.ScanLiveExposedPorts()
+		if *asJSON {
+			return printOut(finds, true)
+		}
+		fmt.Printf("Exposed Sensitive Ports Check: findings=%d\n", len(finds))
+		for _, f := range finds {
+			fmt.Printf("  [%-8s] %s:%d (%s) -> %s\n", f.Severity, f.Addr, f.Port, f.Service, f.Advice)
+		}
+		return nil
+	default:
+		return fmt.Errorf("unknown tls subcommand %q (expected check|ports)", sub)
+	}
 }
 
 func cmdSelfCheck(args []string) error {
