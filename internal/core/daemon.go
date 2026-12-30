@@ -448,6 +448,12 @@ func (d *Daemon) Handle(ctx context.Context, req ipc.Request) ipc.Response {
 			return ipc.Response{OK: false, Error: "invalid IP address"}
 		}
 		return ipc.Response{OK: true, Data: d.correlator.Explain(addr, time.Now().UTC())}
+	case "list_bans":
+		bans, err := d.rawDrv.ListActive(ctx)
+		if err != nil {
+			return ipc.Response{OK: false, Error: err.Error()}
+		}
+		return ipc.Response{OK: true, Data: bans}
 	case "status":
 		d.mu.Lock()
 		dInfo := d.dockerInfo

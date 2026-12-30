@@ -198,4 +198,33 @@ func TestAPIServerIPLockSpoofedXFFAndScopes(t *testing.T) {
 	if rr8.Code != http.StatusOK || !bytes.Contains(rr8.Body.Bytes(), []byte("nlkfw_dry_run")) || bytes.Contains(rr8.Body.Bytes(), []byte("PHP-EOL")) {
 		t.Fatalf("unexpected /metrics response: code=%d body=%s", rr8.Code, rr8.Body.String())
 	}
+
+	// 8. SaaS REST endpoints: GET /v1/bans, GET /v1/explain, POST /v1/bans/batch
+	req9 := httptest.NewRequest(http.MethodGet, "/v1/bans", nil)
+	req9.RemoteAddr = "198.51.100.10:5555"
+	req9.Header.Set("Authorization", "Bearer tok-read")
+	rr9 := httptest.NewRecorder()
+	h.ServeHTTP(rr9, req9)
+	if rr9.Code != http.StatusOK || mh.lastOp != "list_bans" {
+		t.Fatalf("expected 200 list_bans, got code=%d op=%q", rr9.Code, mh.lastOp)
+	}
+
+	req10 := httptest.NewRequest(http.MethodGet, "/v1/explain?ip=203.0.113.5", nil)
+	req10.RemoteAddr = "198.51.100.10:5555"
+	req10.Header.Set("Authorization", "Bearer tok-read")
+	rr10 := httptest.NewRecorder()
+	h.ServeHTTP(rr10, req10)
+	if rr10.Code != http.StatusOK || mh.lastOp != "explain_ip" {
+		t.Fatalf("expected 200 explain_ip, got code=%d op=%q", rr10.Code, mh.lastOp)
+	}
+
+	req11 := httptest.NewRequest(http.MethodPost, "/v1/bans/batch", bytes.NewBufferString(`{"bans":[{"target":"203.0.113.5","duration":"1h","reason":"saas abuse"},{"target":"not-an-ip"}]}`))
+	req11.RemoteAddr = "198.51.100.10:5555"
+	req11.Header.Set("Authorization", "Bearer tok-ban")
+	req11.Header.Set("Idempotency-Key", "req-batch-1")
+	rr11 := httptest.NewRecorder()
+	h.ServeHTTP(rr11, req11)
+	if rr11.Code != http.StatusOK || !bytes.Contains(rr11.Body.Bytes(), []byte(`"ok":true`)) || !bytes.Contains(rr11.Body.Bytes(), []byte(`"invalid target IP/CIDR"`)) {
+		t.Fatalf("unexpected batch response: code=%d body=%s", rr11.Code, rr11.Body.String())
+	}
 }

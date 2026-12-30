@@ -1,0 +1,114 @@
+openapi: 3.1.0
+info:
+  title: TrustWall (nlkfw) Firewall API
+  version: 0.8.0
+  description: |
+    TLS 1.3+, direct-peer-IP-locked REST API allowing SaaS applications,
+    microservices, and hosting panels to trigger WhitelistGuard-checked firewall
+    bans, submit security events, and inspect threat explanations.
+  license:
+    name: Apache-2.0
+servers:
+  - url: https://127.0.0.1:9443
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Scoped token (`read`, `ban`, or `admin`). Server stores SHA-256 hex digest only.
+  schemas:
+    BanInput:
+      type: object
+      required: [target]
+      properties:
+        target: { type: string, example: "203.0.113.5" }
+        direction: { type: string, enum: [both, in], default: both }
+        duration: { type: string, example: "1h", description: "Go duration string; 0 for permanent" }
+        reason: { type: string, example: "SaaS credential stuffing detected" }
+paths:
+  /v1/status:
+    get:
+      summary: Inspect daemon status (recon fields redacted unless admin scope)
+      responses:
+        "200": { description: Status snapshot }
+  /v1/bans:
+    get:
+      summary: List currently active firewall bans (read scope)
+      responses:
+        "200": { description: List of active BanRequest entries }
+    post:
+      summary: Apply a single WhitelistGuard-checked ban (ban scope)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BanInput" }
+      responses:
+        "200": { description: Ban applied }
+        "403": { description: Refused by WhitelistGuard or missing scope }
+    delete:
+      summary: Remove an IP/CIDR ban (ban scope)
+      parameters:
+        - name: target
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Ban removed }
+  /v1/bans/batch:
+    post:
+      summary: Apply 1..100 bans in one call with per-item WhitelistGuard results (ban scope)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bans]
+              properties:
+                bans:
+                  type: array
+                  maxItems: 100
+                  items: { $ref: "#/components/schemas/BanInput" }
+      responses:
+        "200": { description: Per-item batch result list }
+  /v1/events:
+    post:
+      summary: Submit an application-layer SecurityEvent to the correlation engine (ban/admin scope)
+      responses:
+        "200": { description: Event queued }
+  /v1/explain:
+    get:
+      summary: Explain correlation score, layers, and whitelist status for an IP (read scope)
+      parameters:
+        - name: ip
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: IPExplanation JSON }
+  /v1/confirm:
+    post:
+      summary: Confirm pending dead-man's switch policy change (admin scope)
+      responses:
+        "200": { description: Confirmed }
+  /metrics:
+    get:
+      summary: Prometheus text exposition metrics (read scope)
+      responses:
+        "200": { description: Prometheus metrics }
+  /mcp:
+    post:
+      summary: Streamable HTTP MCP JSON-RPC endpoint
+      responses:
+        "200": { description: JSON-RPC 2.0 response }

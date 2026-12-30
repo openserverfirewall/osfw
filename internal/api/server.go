@@ -74,11 +74,128 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/status", s.handleStatus)
 	mux.HandleFunc("/v1/bans", s.handleBans)
+	mux.HandleFunc("/v1/bans/batch", s.handleBansBatch)
 	mux.HandleFunc("/v1/events", s.handleEvents)
+	mux.HandleFunc("/v1/explain", s.handleExplain)
 	mux.HandleFunc("/v1/confirm", s.handleConfirm)
 	mux.HandleFunc("/metrics", s.handleMetrics)
 	mux.HandleFunc("/mcp", s.handleMCP)
 	return mux
+}
+
+const maxBatchBans = 100
+
+func parseBanTarget(raw string) (netip.Prefix, error) {
+	s := strings.TrimSpace(raw)
+	pref, err := netip.ParsePrefix(s)
+	if err != nil {
+		a, aerr := netip.ParseAddr(s)
+		if aerr != nil {
+			return netip.Prefix{}, err
+		}
+		u := a.Unmap()
+		pref = netip.PrefixFrom(u, u.BitLen())
+	}
+	return protocol.CanonicalPrefix(pref)
+}
+
+func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
+	tok, ok := s.withAuth(w, r)
+	if !ok {
+		return
+	}
+	if !tok.HasScope(ScopeRead) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "missing read scope"})
+		return
+	}
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	ip := strings.TrimSpace(r.URL.Query().Get("ip"))
+	if _, err := netip.ParseAddr(ip); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "valid ip query param required"})
+		return
+	}
+	resp := s.handler.Handle(r.Context(), ipc.Request{ID: "rest-explain", Op: "explain_ip", Target: ip})
+	code := http.StatusOK
+	if !resp.OK {
+		code = http.StatusBadRequest
+	}
+	writeJSON(w, code, resp)
+}
+
+func (s *Server) handleBansBatch(w http.ResponseWriter, r *http.Request) {
+	tok, ok := s.withAuth(w, r)
+	if !ok {
+		return
+	}
+	if !tok.HasScope(ScopeBan) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "missing ban scope"})
+		return
+	}
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	var body struct {
+		Bans []struct {
+			Target    string `json:"target"`
+			Direction string `json:"direction"`
+			Duration  string `json:"duration"`
+			Reason    string `json:"reason"`
+		} `json:"bans"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON"})
+		return
+	}
+	if len(body.Bans) == 0 || len(body.Bans) > maxBatchBans {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bans must contain 1..100 items"})
+		return
+	}
+	baseKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	type itemResult struct {
+		Target string `json:"target"`
+		OK     bool   `json:"ok"`
+		Error  string `json:"error,omitempty"`
+	}
+	results := make([]itemResult, 0, len(body.Bans))
+	for _, b := range body.Bans {
+		pref, err := parseBanTarget(b.Target)
+		if err != nil {
+			results = append(results, itemResult{Target: b.Target, OK: false, Error: "invalid target IP/CIDR"})
+			continue
+		}
+		var dur time.Duration
+		if b.Duration != "" {
+			d, err := time.ParseDuration(b.Duration)
+			if err != nil || d < 0 {
+				results = append(results, itemResult{Target: pref.String(), OK: false, Error: "invalid duration"})
+				continue
+			}
+			dur = d
+		}
+		idem := ""
+		if baseKey != "" {
+			idem = baseKey + ":" + pref.String()
+		}
+		resp := s.handler.Handle(r.Context(), ipc.Request{
+			ID:             "rest-ban-batch",
+			IdempotencyKey: idem,
+			Op:             "apply_ban",
+			Ban: &protocol.BanRequest{
+				Target:    pref,
+				Direction: protocol.Direction(b.Direction),
+				Duration:  dur,
+				Reason:    b.Reason,
+				Source:    "api:" + tok.Name,
+			},
+		})
+		results = append(results, itemResult{Target: pref.String(), OK: resp.OK, Error: resp.Error})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "results": results})
 }
 
 func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
@@ -201,6 +318,19 @@ func (s *Server) handleBans(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if r.Method == http.MethodGet {
+		if !tok.HasScope(ScopeRead) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "missing read scope"})
+			return
+		}
+		resp := s.handler.Handle(r.Context(), ipc.Request{ID: "rest-list-bans", Op: "list_bans"})
+		code := http.StatusOK
+		if !resp.OK {
+			code = http.StatusInternalServerError
+		}
+		writeJSON(w, code, resp)
+		return
+	}
 	if !tok.HasScope(ScopeBan) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "missing ban scope"})
 		return
@@ -218,15 +348,10 @@ func (s *Server) handleBans(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON"})
 			return
 		}
-		pref, err := netip.ParsePrefix(strings.TrimSpace(body.Target))
+		pref, err := parseBanTarget(body.Target)
 		if err != nil {
-			a, aerr := netip.ParseAddr(strings.TrimSpace(body.Target))
-			if aerr != nil {
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid target IP/CIDR"})
-				return
-			}
-			u := a.Unmap()
-			pref = netip.PrefixFrom(u, u.BitLen())
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid target IP/CIDR"})
+			return
 		}
 		var dur time.Duration
 		if body.Duration != "" {
@@ -244,7 +369,12 @@ func (s *Server) handleBans(w http.ResponseWriter, r *http.Request) {
 			Reason:    body.Reason,
 			Source:    "api:" + tok.Name,
 		}
-		resp := s.handler.Handle(r.Context(), ipc.Request{ID: "rest-ban", Op: "apply_ban", Ban: ban})
+		resp := s.handler.Handle(r.Context(), ipc.Request{
+			ID:             "rest-ban",
+			IdempotencyKey: strings.TrimSpace(r.Header.Get("Idempotency-Key")),
+			Op:             "apply_ban",
+			Ban:            ban,
+		})
 		code := http.StatusOK
 		if !resp.OK {
 			code = http.StatusForbidden
@@ -351,6 +481,8 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			"result": map[string]any{
 				"tools": []map[string]any{
 					{"name": "status", "description": "Inspect daemon status, threats, and ring metrics"},
+					{"name": "list_bans", "description": "List currently active firewall bans (requires read scope)"},
+					{"name": "explain_ip", "description": "Explain correlation score and whitelist status for an IP (requires read scope)"},
 					{"name": "apply_ban", "description": "Apply a WhitelistGuard-checked IP/CIDR ban (requires ban scope)"},
 					{"name": "remove_ban", "description": "Remove an IP/CIDR ban (requires ban scope)"},
 					{"name": "confirm_policy", "description": "Confirm a pending dead-man's switch change (requires admin scope)"},
@@ -374,6 +506,24 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) dispatchMCPTool(ctx context.Context, w http.ResponseWriter, tok TokenEntry, id any, name string, args json.RawMessage) {
 	switch name {
+	case "list_bans":
+		if !tok.HasScope(ScopeRead) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "missing read scope"})
+			return
+		}
+		resp := s.handler.Handle(ctx, ipc.Request{ID: "mcp-list-bans", Op: "list_bans"})
+		writeJSON(w, http.StatusOK, map[string]any{"jsonrpc": "2.0", "id": id, "result": resp})
+	case "explain_ip":
+		if !tok.HasScope(ScopeRead) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "missing read scope"})
+			return
+		}
+		var a struct {
+			IP string `json:"ip"`
+		}
+		_ = json.Unmarshal(args, &a)
+		resp := s.handler.Handle(ctx, ipc.Request{ID: "mcp-explain-ip", Op: "explain_ip", Target: strings.TrimSpace(a.IP)})
+		writeJSON(w, http.StatusOK, map[string]any{"jsonrpc": "2.0", "id": id, "result": resp})
 	case "status":
 		if !tok.HasScope(ScopeRead) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "missing read scope"})
