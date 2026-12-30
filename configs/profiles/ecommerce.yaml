@@ -1,0 +1,51 @@
+# nlkfw E-Commerce Profile (High concurrency cart/checkout/webhook safety)
+schema: nlkfw.config.v1
+mode: native
+dry_run: true
+
+ports:
+  inbound:
+    tcp: [22, 80, 443]
+    udp: [443]
+  outbound:
+    tcp: [53, 80, 443, 587]
+    udp: [53, 123]
+
+whitelist:
+  include_loopback: true
+  include_private: false
+
+bans:
+  direction: both
+  default_ttl: 30m
+  subnet_auto_ban: false
+
+limits:
+  portflood:
+    - port: 443
+      proto: tcp
+      max: 120
+      window: 5s
+      action: temp_ban
+  synflood:
+    enabled: true
+    rate: 200
+    burst: 60
+
+updates:
+  binary:
+    mode: notify_and_stage
+    soak_period: 72h
+    allow_emergency_bypass: false
+    track: stable
+  feeds:
+    auto_apply: true
+    max_entries: 250000
+    max_delta_ratio: 0.5
+    max_regex_len: 512
+    max_signatures: 5000
+
+ipc:
+  enabled: true
+api:
+  enabled: false

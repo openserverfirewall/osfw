@@ -1,0 +1,44 @@
+# nlkfw Windows Server Profile (IPS/block-only by default to protect AD/RPC dynamic ports)
+schema: nlkfw.config.v1
+mode: block_only
+dry_run: true
+
+ports:
+  inbound:
+    tcp: [80, 443, 3389, 5985, 5986]
+    udp: [3389]
+  outbound:
+    tcp: [53, 80, 443]
+    udp: [53, 123]
+
+whitelist:
+  include_loopback: true
+  include_private: true
+
+bans:
+  direction: both
+  default_ttl: 1h
+  subnet_auto_ban: false
+
+limits:
+  synflood:
+    enabled: false
+
+updates:
+  binary:
+    mode: notify_and_stage
+    soak_period: 72h
+    allow_emergency_bypass: false
+    track: stable
+  feeds:
+    auto_apply: true
+    max_entries: 250000
+    max_delta_ratio: 0.5
+    max_regex_len: 512
+    max_signatures: 5000
+
+ipc:
+  enabled: true
+  pipe_path: \\.\pipe\nlkfw-admin
+api:
+  enabled: false

@@ -1,0 +1,49 @@
+# nlkfw Rancher / Kubernetes Safe Profile
+schema: nlkfw.config.v1
+mode: k8s_safe
+dry_run: true
+
+ports:
+  inbound:
+    tcp: [22, 80, 443, 6443]
+    udp: [8472]
+  outbound:
+    tcp: [53, 80, 443, 6443]
+    udp: [53, 123, 8472]
+
+whitelist:
+  include_loopback: true
+  include_private: true
+  k8s_protected_cidrs:
+    - 10.42.0.0/16
+    - 10.43.0.0/16
+    - 172.16.0.0/12
+
+bans:
+  direction: both
+  default_ttl: 1h
+  subnet_auto_ban: false
+
+limits:
+  synflood:
+    enabled: true
+    rate: 250
+    burst: 80
+
+updates:
+  binary:
+    mode: notify_and_stage
+    soak_period: 72h
+    allow_emergency_bypass: false
+    track: stable
+  feeds:
+    auto_apply: true
+    max_entries: 250000
+    max_delta_ratio: 0.5
+    max_regex_len: 512
+    max_signatures: 5000
+
+ipc:
+  enabled: true
+api:
+  enabled: false

@@ -1,0 +1,41 @@
+# nlkfw Configuration Example (clean replacement for legacy csf.conf)
+schema: nlkfw.config.v1
+extends: hosting        # hosting | corporate | ecommerce | rancher_k8s | windows_server
+mode: native            # native | block_only | csf_coexist | k8s_safe
+dry_run: true           # Set false (or run `nlkfw apply --live`) after verifying rules
+
+ports:
+  inbound:
+    tcp: [22, 80, 443, 2222]
+    udp: [443]
+  outbound:
+    tcp: [53, 80, 443, 587]
+    udp: [53, 123]
+
+whitelist:
+  static_ips: []        # Add your admin management IPs here (never hardcoded)
+  static_cidrs: []
+  include_loopback: true
+
+bans:
+  direction: both       # both (inbound + outbound) | inbound
+  default_ttl: 1h
+  subnet_auto_ban: false
+
+updates:
+  binary:
+    mode: notify_and_stage   # notify_and_stage | auto_after_soak
+    soak_period: 72h
+    allow_emergency_bypass: false
+    track: stable
+  feeds:
+    auto_apply: true
+    max_entries: 250000
+    max_delta_ratio: 0.5
+
+api:
+  enabled: false
+  listen: 0.0.0.0:9443
+  tls_cert_file: ""
+  tls_key_file: ""
+  allowed_ips: []
