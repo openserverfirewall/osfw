@@ -1,11 +1,11 @@
 {
-  "name": "trustwall",
+  "name": "osfw",
   "service": "whostmgr",
   "user": "root",
-  "url": "/cgi/trustwall/",
+  "url": "/cgi/osfw/",
   "acls": ["all"],
-  "displayname": "TrustWall Security",
+  "displayname": "Open Server Firewall (OSFW)",
   "license": "Apache-2.0",
-  "version": "0.5.0",
+  "version": "1.0.0",
   "ipc_socket": "/var/run/nlkfw/admin.sock"
 }

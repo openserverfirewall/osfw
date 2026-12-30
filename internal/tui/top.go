@@ -85,7 +85,7 @@ func RenderFrame(s Snapshot, clear bool, useColor bool) string {
 		scoreStr = "  |  Score: " + c(scoreColor(s.Score.Percent), fmt.Sprintf("%s (%d/100)", s.Score.Grade, s.Score.Percent))
 	}
 	fmt.Fprintf(&b, "%s  mode=%s  %s%s  %s\n",
-		c(ansiBold, "TrustWall ("+s.Version+")"),
+		c(ansiBold, "OSFW ("+s.Version+")"),
 		s.Mode, modeTag, scoreStr,
 		c(ansiDim, ts.Format("15:04:05 UTC")),
 	)

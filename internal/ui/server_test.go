@@ -49,7 +49,7 @@ func TestUIServerSecurityHeadersIPLockAndScore(t *testing.T) {
 	r2.RemoteAddr = "127.0.0.1:4567"
 	w2 := httptest.NewRecorder()
 	h.ServeHTTP(w2, r2)
-	if w2.Code != http.StatusOK || !strings.Contains(w2.Body.String(), "TrustWall Security Panel") {
+	if w2.Code != http.StatusOK || !strings.Contains(w2.Body.String(), "Open Server Firewall (OSFW)") {
 		t.Fatalf("expected embedded HTML, got code=%d", w2.Code)
 	}
 	if w2.Header().Get("X-Frame-Options") != "DENY" || w2.Header().Get("Content-Security-Policy") == "" {

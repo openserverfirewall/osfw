@@ -45,7 +45,7 @@ import (
 	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
-const Version = "0.9.0"
+const Version = "1.0.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -56,7 +56,7 @@ func main() {
 	var err error
 	switch os.Args[1] {
 	case "version":
-		fmt.Printf("nlkfw %s\n", Version)
+		fmt.Printf("osfw (Open Server Firewall) %s\n", Version)
 	case "config":
 		err = cmdConfig(os.Args[2:])
 	case "import":
@@ -115,7 +115,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|inventory|advisory|waap|malware|rbl|jails|modsec|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
+	fmt.Fprintln(os.Stderr, "usage: osfw <version|discover|inventory|advisory|waap|malware|rbl|jails|modsec|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -1086,7 +1086,7 @@ func cmdUI(args []string) error {
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	fmt.Printf("TrustWall Web Panel listening on http://%s (loopback-locked by default)\n", *listen)
+	fmt.Printf("Open Server Firewall Web Panel listening on http://%s (loopback-locked by default)\n", *listen)
 	return httpSrv.ListenAndServe()
 }
 

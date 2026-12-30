@@ -28,7 +28,7 @@ func TestRenderFrameContainsAllSections(t *testing.T) {
 	}, false, false)
 
 	for _, want := range []string{
-		"TrustWall (0.5.0)", "ENFORCING", "A (85/100)", "chg-123",
+		"OSFW (0.5.0)", "ENFORCING", "A (85/100)", "chg-123",
 		"docker0", "203.0.113.5", "82.5", "temp_ban", "CVE-2024-4577", "8.2.20",
 	} {
 		if !strings.Contains(out, want) {

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
-  title: TrustWall (nlkfw) Firewall API
-  version: 0.8.0
+  title: Open Server Firewall (OSFW) API
+  version: 1.0.0
   description: |
     TLS 1.3+, direct-peer-IP-locked REST API allowing SaaS applications,
     microservices, and hosting panels to trigger WhitelistGuard-checked firewall
