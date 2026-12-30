@@ -13,12 +13,12 @@ func discoverLinuxApps(p FSProbe) []AppSource {
 		{App: "nginx", Service: "httpd", LogPath: "/var/log/nginx/error.log", Format: "nginx_error"},
 		{App: "nginx", Service: "httpd", LogPath: "/var/log/nginx/access.log", Format: "combined"},
 		{App: "litespeed", Service: "httpd", LogPath: "/usr/local/lsws/logs/error.log", Format: "lsws"},
-		{App: "caddy", Service: "httpd", LogPath: "/var/log/caddy/access.log", Format: "json_ja4"},
-		{App: "traefik", Service: "httpd", LogPath: "/var/log/traefik/access.log", Format: "json_ja4"},
+		{App: "caddy", Service: "json_ja4", LogPath: "/var/log/caddy/access.log", Format: "json_ja4"},
+		{App: "traefik", Service: "json_ja4", LogPath: "/var/log/traefik/access.log", Format: "json_ja4"},
 		// WAFs
 		{App: "modsecurity", Service: "modsecurity", LogPath: "/var/log/httpd/modsec_audit.log", Format: "modsec"},
 		{App: "modsecurity", Service: "modsecurity", LogPath: "/var/log/apache2/modsec_audit.log", Format: "modsec"},
-		{App: "coraza", Service: "modsecurity", LogPath: "/var/log/coraza/audit.log", Format: "coraza_json"},
+		{App: "coraza", Service: "coraza", LogPath: "/var/log/coraza/audit.log", Format: "coraza_json"},
 		// Mail servers
 		{App: "mail", Service: "mail", LogPath: "/var/log/maillog", Format: "syslog"},
 		{App: "mail", Service: "mail", LogPath: "/var/log/mail.log", Format: "syslog"},

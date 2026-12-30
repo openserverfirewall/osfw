@@ -61,7 +61,7 @@ func NewLeakyBucketEngine(scenarios []Scenario, maxBuckets int) (*LeakyBucketEng
 	}, nil
 }
 
-// Eval pours ev into matching leaky buckets, returning (true, scenarioID, severity) on overflow.
+// Eval pours ev into matching leaky buckets, returning the highest-severity overflow across all matching scenarios.
 func (e *LeakyBucketEngine) Eval(ev protocol.SecurityEvent, now time.Time) (bool, string, int) {
 	if !ev.SourceIP.IsValid() {
 		return false, "", 0
@@ -69,6 +69,9 @@ func (e *LeakyBucketEngine) Eval(ev protocol.SecurityEvent, now time.Time) (bool
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
+	overflowed := false
+	bestID := ""
+	bestSev := 0
 	for _, s := range e.scenarios {
 		if s.Service != "" && !strings.EqualFold(s.Service, ev.Service) {
 			continue
@@ -100,19 +103,25 @@ func (e *LeakyBucketEngine) Eval(ev protocol.SecurityEvent, now time.Time) (bool
 			if elapsed >= s.LeakRate {
 				leaked := math.Floor(elapsed.Seconds() / s.LeakRate.Seconds())
 				st.level -= leaked
-				if st.level < 0 {
+				if st.level <= 0 {
 					st.level = 0
+					st.lastTick = now
+				} else {
+					st.lastTick = st.lastTick.Add(time.Duration(leaked) * s.LeakRate)
 				}
-				st.lastTick = st.lastTick.Add(time.Duration(leaked) * s.LeakRate)
 			}
 		}
 		st.level += 1.0
 		if st.level >= float64(s.Capacity) {
 			st.level = 0 // reset after emitting overflow event
-			return true, s.ID, s.Severity
+			if !overflowed || s.Severity > bestSev {
+				overflowed = true
+				bestID = s.ID
+				bestSev = s.Severity
+			}
 		}
 	}
-	return false, "", 0
+	return overflowed, bestID, bestSev
 }
 
 // Prune drops emptied buckets and caps map size at maxBuckets.
@@ -123,12 +132,27 @@ func (e *LeakyBucketEngine) Prune(now time.Time) {
 }
 
 func (e *LeakyBucketEngine) pruneLocked(now time.Time) {
+	rateByID := make(map[string]time.Duration, len(e.scenarios))
+	for _, s := range e.scenarios {
+		rateByID[s.ID] = s.LeakRate
+	}
 	for k, st := range e.buckets {
+		if rate := rateByID[k.scenario]; rate > 0 {
+			elapsed := now.Sub(st.lastTick)
+			if elapsed >= rate {
+				leaked := math.Floor(elapsed.Seconds() / rate.Seconds())
+				st.level -= leaked
+				if st.level <= 0 {
+					st.level = 0
+					st.lastTick = now
+				}
+			}
+		}
 		if st.level <= 0.01 && now.Sub(st.lastTick) > 5*time.Minute {
 			delete(e.buckets, k)
 		}
 	}
-	if len(e.buckets) <= e.maxBuckets {
+	if len(e.buckets) < e.maxBuckets {
 		return
 	}
 	type item struct {
@@ -140,8 +164,11 @@ func (e *LeakyBucketEngine) pruneLocked(now time.Time) {
 		items = append(items, item{k: k, seen: st.lastTick})
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].seen.Before(items[j].seen) })
-	excess := len(items) - e.maxBuckets + 1
-	for i := 0; i < excess && i < len(items); i++ {
+	targetEvict := len(items) - e.maxBuckets + (e.maxBuckets / 10)
+	if targetEvict < 1 {
+		targetEvict = 1
+	}
+	for i := 0; i < targetEvict && i < len(items); i++ {
 		delete(e.buckets, items[i].k)
 	}
 }

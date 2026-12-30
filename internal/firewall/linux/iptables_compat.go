@@ -2,6 +2,8 @@ package linuxfw
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -15,7 +17,8 @@ import (
 var errNotFound = errors.New("not found")
 
 // IptablesDriver is a strictly isolated legacy backend for CentOS 7 / kernels < 5.4.
-// Uses dedicated chain `NLKFW_BAN` and ipsets `nlkfw_*`. NEVER runs `iptables -F`.
+// Uses dedicated chains `NLKFW_BAN_IN` and `NLKFW_BAN_OUT` plus ipsets `nlkfw_*`.
+// NEVER runs `iptables -F`.
 type IptablesDriver struct {
 	mu       sync.Mutex
 	iptBin   string
@@ -62,6 +65,26 @@ func ipsetNameFor(p netip.Prefix, dir protocol.Direction) string {
 	return "nlkfw_both_v6"
 }
 
+// shortFeedSetName guarantees ipset names stay strictly <= 31 chars (IPSET_MAXNAMELEN).
+func shortFeedSetName(feedName, verSuffix string) string {
+	safe := sanitizeFeedName(feedName)
+	if len(safe) > 12 {
+		sum := sha256.Sum256([]byte(feedName))
+		safe = safe[:6] + "_" + hex.EncodeToString(sum[:])[:5]
+	}
+	return "nlkfw_f_" + safe + verSuffix
+}
+
+func (d *IptablesDriver) ensureChainRule(ctx context.Context, bin, chain string, ruleArgs ...string) error {
+	check := append([]string{"-C", chain}, ruleArgs...)
+	if _, err := d.runner(ctx, bin, check...); err == nil {
+		return nil
+	}
+	add := append([]string{"-A", chain}, ruleArgs...)
+	_, err := d.runner(ctx, bin, add...)
+	return err
+}
+
 func (d *IptablesDriver) EnsureReady(ctx context.Context) error {
 	sets := []struct {
 		name string
@@ -73,29 +96,44 @@ func (d *IptablesDriver) EnsureReady(ctx context.Context) error {
 		{"nlkfw_in_v6", "inet6"},
 	}
 	for _, s := range sets {
-		if _, err := d.runner(ctx, d.ipsetBin, "create", s.name, "hash:net", "family", s.fam, "timeout", "0", "-exist"); err != nil {
+		if _, err := d.runner(ctx, d.ipsetBin, "create", s.name, "hash:net", "family", s.fam, "timeout", "0", "maxelem", "262144", "-exist"); err != nil {
 			return fmt.Errorf("ipset create %s: %w", s.name, err)
 		}
 	}
-	for _, bin := range []string{d.iptBin, d.ip6tBin} {
-		if _, err := d.runner(ctx, bin, "-nL", "NLKFW_BAN"); err != nil {
-			if _, cerr := d.runner(ctx, bin, "-N", "NLKFW_BAN"); cerr != nil {
-				return fmt.Errorf("%s -N NLKFW_BAN: %w", bin, cerr)
+
+	wire := func(bin, bothSet, inSet string) error {
+		for _, ch := range []string{"NLKFW_BAN_IN", "NLKFW_BAN_OUT"} {
+			if _, err := d.runner(ctx, bin, "-nL", ch); err != nil {
+				if _, cerr := d.runner(ctx, bin, "-N", ch); cerr != nil {
+					return fmt.Errorf("%s -N %s: %w", bin, ch, cerr)
+				}
 			}
 		}
-		// Ensure jump exists at top of INPUT/OUTPUT without flushing any existing rules or DOCKER-USER.
-		if _, err := d.runner(ctx, bin, "-C", "INPUT", "-j", "NLKFW_BAN"); err != nil {
-			if _, ierr := d.runner(ctx, bin, "-I", "INPUT", "1", "-j", "NLKFW_BAN"); ierr != nil {
+		if err := d.ensureChainRule(ctx, bin, "NLKFW_BAN_IN", "-m", "set", "--match-set", bothSet, "src", "-j", "DROP"); err != nil {
+			return err
+		}
+		if err := d.ensureChainRule(ctx, bin, "NLKFW_BAN_IN", "-m", "set", "--match-set", inSet, "src", "-j", "DROP"); err != nil {
+			return err
+		}
+		if err := d.ensureChainRule(ctx, bin, "NLKFW_BAN_OUT", "-m", "set", "--match-set", bothSet, "dst", "-j", "DROP"); err != nil {
+			return err
+		}
+		if _, err := d.runner(ctx, bin, "-C", "INPUT", "-j", "NLKFW_BAN_IN"); err != nil {
+			if _, ierr := d.runner(ctx, bin, "-I", "INPUT", "1", "-j", "NLKFW_BAN_IN"); ierr != nil {
 				return ierr
 			}
 		}
-		if _, err := d.runner(ctx, bin, "-C", "OUTPUT", "-j", "NLKFW_BAN"); err != nil {
-			if _, ierr := d.runner(ctx, bin, "-I", "OUTPUT", "1", "-j", "NLKFW_BAN"); ierr != nil {
+		if _, err := d.runner(ctx, bin, "-C", "OUTPUT", "-j", "NLKFW_BAN_OUT"); err != nil {
+			if _, ierr := d.runner(ctx, bin, "-I", "OUTPUT", "1", "-j", "NLKFW_BAN_OUT"); ierr != nil {
 				return ierr
 			}
 		}
+		return nil
 	}
-	return nil
+	if err := wire(d.iptBin, "nlkfw_both_v4", "nlkfw_in_v4"); err != nil {
+		return err
+	}
+	return wire(d.ip6tBin, "nlkfw_both_v6", "nlkfw_in_v6")
 }
 
 func (d *IptablesDriver) ApplyBatch(ctx context.Context, add []protocol.BanRequest, remove []netip.Prefix) error {
@@ -128,13 +166,14 @@ func (d *IptablesDriver) ApplyBatch(ctx context.Context, add []protocol.BanReque
 		d.mu.Lock()
 		cur, ok := d.active[cp]
 		d.mu.Unlock()
-		dir := protocol.DirectionBoth
-		if ok {
-			dir = cur.Direction
+		sets := []string{ipsetNameFor(cp, cur.Direction)}
+		if !ok {
+			sets = []string{ipsetNameFor(cp, protocol.DirectionBoth), ipsetNameFor(cp, protocol.DirectionInbound)}
 		}
-		set := ipsetNameFor(cp, dir)
-		if out, err := d.runner(ctx, d.ipsetBin, "del", set, formatElem(cp), "-exist"); err != nil {
-			return fmt.Errorf("ipset del %s %s: %w (%s)", set, cp, err, out)
+		for _, set := range sets {
+			if out, err := d.runner(ctx, d.ipsetBin, "del", set, formatElem(cp), "-exist"); err != nil {
+				return fmt.Errorf("ipset del %s %s: %w (%s)", set, cp, err, out)
+			}
 		}
 		d.mu.Lock()
 		delete(d.active, cp)
@@ -144,14 +183,18 @@ func (d *IptablesDriver) ApplyBatch(ctx context.Context, add []protocol.BanReque
 }
 
 func (d *IptablesDriver) SyncFeedSet(ctx context.Context, feedName string, cidrs []netip.Prefix) error {
-	safe := sanitizeFeedName(feedName)
 	v4, v6 := splitPrefixes(cidrs)
-	swap := func(base, fam string, elems []string) error {
+	swap := func(bin, base, fam string, elems []string) error {
 		tmp := base + "_tmp"
-		if _, err := d.runner(ctx, d.ipsetBin, "create", base, "hash:net", "family", fam, "-exist"); err != nil {
+		maxElem := len(elems)
+		if maxElem < 262144 {
+			maxElem = 262144
+		}
+		ms := strconv.Itoa(maxElem)
+		if _, err := d.runner(ctx, d.ipsetBin, "create", base, "hash:net", "family", fam, "maxelem", ms, "-exist"); err != nil {
 			return err
 		}
-		if _, err := d.runner(ctx, d.ipsetBin, "create", tmp, "hash:net", "family", fam, "-exist"); err != nil {
+		if _, err := d.runner(ctx, d.ipsetBin, "create", tmp, "hash:net", "family", fam, "maxelem", ms, "-exist"); err != nil {
 			return err
 		}
 		if _, err := d.runner(ctx, d.ipsetBin, "flush", tmp); err != nil {
@@ -166,12 +209,15 @@ func (d *IptablesDriver) SyncFeedSet(ctx context.Context, feedName string, cidrs
 			return err
 		}
 		_, _ = d.runner(ctx, d.ipsetBin, "destroy", tmp)
-		return nil
+		if err := d.ensureChainRule(ctx, bin, "NLKFW_BAN_IN", "-m", "set", "--match-set", base, "src", "-j", "DROP"); err != nil {
+			return err
+		}
+		return d.ensureChainRule(ctx, bin, "NLKFW_BAN_OUT", "-m", "set", "--match-set", base, "dst", "-j", "DROP")
 	}
-	if err := swap("nlkfw_f_"+safe+"_v4", "inet", v4); err != nil {
+	if err := swap(d.iptBin, shortFeedSetName(feedName, "_v4"), "inet", v4); err != nil {
 		return err
 	}
-	return swap("nlkfw_f_"+safe+"_v6", "inet6", v6)
+	return swap(d.ip6tBin, shortFeedSetName(feedName, "_v6"), "inet6", v6)
 }
 
 func (d *IptablesDriver) SyncPolicy(context.Context, []byte) error { return nil }
@@ -187,7 +233,7 @@ func (d *IptablesDriver) ListActive(context.Context) ([]protocol.BanRequest, err
 }
 
 func (d *IptablesDriver) HealthCheck(ctx context.Context) error {
-	_, err := d.runner(ctx, d.iptBin, "-nL", "NLKFW_BAN")
+	_, err := d.runner(ctx, d.iptBin, "-nL", "NLKFW_BAN_IN")
 	return err
 }
 

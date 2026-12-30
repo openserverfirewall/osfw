@@ -120,6 +120,10 @@ func (p *Parser) ParseLine(serviceHint, line string, now time.Time) (protocol.Se
 		if err := json.Unmarshal([]byte(line), &rec); err != nil {
 			return protocol.SecurityEvent{}, false
 		}
+		act := strings.ToLower(strings.TrimSpace(rec.Action))
+		if act != "" && act != "deny" && act != "drop" && act != "block" && act != "reject" && act != "redirect" {
+			return protocol.SecurityEvent{}, false
+		}
 		if ip, ok := parseAddr(rec.ClientIP); ok {
 			return protocol.SecurityEvent{
 				SourceIP:  ip,
@@ -131,6 +135,45 @@ func (p *Parser) ParseLine(serviceHint, line string, now time.Time) (protocol.Se
 				Fields:    map[string]string{"rule_id": rec.RuleID, "action": rec.Action},
 			}, true
 		}
+	case "json_ja4":
+		var rec struct {
+			RemoteAddr string `json:"remote_addr"`
+			ClientIP   string `json:"client_ip"`
+			XFF        string `json:"x_forwarded_for"`
+			Status     int    `json:"status"`
+			URI        string `json:"uri"`
+			JA4        string `json:"ja4"`
+		}
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			return protocol.SecurityEvent{}, false
+		}
+		switch rec.Status {
+		case 401, 403, 429:
+		default:
+			return protocol.SecurityEvent{}, false
+		}
+		rawPeer := rec.RemoteAddr
+		if rawPeer == "" {
+			rawPeer = rec.ClientIP
+		}
+		peer, ok := parseAddr(rawPeer)
+		if !ok {
+			return protocol.SecurityEvent{}, false
+		}
+		realIP := ExtractClientIP(peer, rec.XFF, p.trustedProxies)
+		f := map[string]string{"uri": rec.URI}
+		if rec.JA4 != "" {
+			f["ja4"] = rec.JA4
+		}
+		return protocol.SecurityEvent{
+			SourceIP:  realIP,
+			Service:   "httpd",
+			EventType: "http_probe",
+			Severity:  15,
+			RawLine:   line,
+			Timestamp: now,
+			Fields:    f,
+		}, true
 	case "cpanel":
 		if m := reCPanel.FindStringSubmatch(line); len(m) == 2 {
 			if ip, ok := parseAddr(m[1]); ok {

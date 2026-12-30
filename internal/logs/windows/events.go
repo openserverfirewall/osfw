@@ -38,7 +38,11 @@ func parseClientIP(raw string) (netip.Addr, bool) {
 	if err != nil {
 		return netip.Addr{}, false
 	}
-	return a.Unmap(), true
+	u := a.Unmap()
+	if u.IsLoopback() || u.IsUnspecified() {
+		return netip.Addr{}, false
+	}
+	return u, true
 }
 
 // ParseEventXML parses Windows Security (4625, 4740, 4771) and RDP Operational (1149) XML events.
@@ -90,10 +94,8 @@ func ParseEventXML(xmlData []byte, now time.Time) (protocol.SecurityEvent, bool)
 			Fields:    map[string]string{"event_id": "1149", "user": strings.TrimSpace(ev.UserData.EventXML.Param1)},
 		}, true
 	case 4740:
-		ip, ok := parseClientIP(fields["TargetDomainName"])
-		if !ok {
-			ip, ok = parseClientIP(fields["IpAddress"])
-		}
+		// Security 4740 typically stores the caller computer NetBIOS name in TargetDomainName, not an IP.
+		ip, ok := parseClientIP(fields["IpAddress"])
 		if !ok {
 			return protocol.SecurityEvent{}, false
 		}
@@ -104,7 +106,7 @@ func ParseEventXML(xmlData []byte, now time.Time) (protocol.SecurityEvent, bool)
 			Severity:  30,
 			RawLine:   string(xmlData),
 			Timestamp: now,
-			Fields:    map[string]string{"event_id": "4740"},
+			Fields:    map[string]string{"event_id": "4740", "caller_host": fields["TargetDomainName"]},
 		}, true
 	case 4771:
 		ip, ok := parseClientIP(fields["IpAddress"])

@@ -42,7 +42,10 @@ func TestIptablesLegacyDriverNeverFlushesAndUsesSwap(t *testing.T) {
 	if strings.Contains(joined, "iptables -F") || strings.Contains(joined, "ip6tables -F") {
 		t.Fatalf("CRITICAL: legacy driver must NEVER emit -F flush:\n%s", joined)
 	}
-	if !strings.Contains(joined, "NLKFW_BAN") || !strings.Contains(joined, "timeout 3600") || !strings.Contains(joined, "ipset swap") {
-		t.Fatalf("expected isolated NLKFW_BAN chain, timeout, and atomic ipset swap:\n%s", joined)
+	if !strings.Contains(joined, "NLKFW_BAN_IN") || !strings.Contains(joined, "NLKFW_BAN_OUT") || !strings.Contains(joined, "--match-set nlkfw_both_v4 src -j DROP") || !strings.Contains(joined, "timeout 3600") {
+		t.Fatalf("expected NLKFW_BAN_IN/OUT with --match-set DROP and timeout:\n%s", joined)
+	}
+	if !strings.Contains(joined, "maxelem") || !strings.Contains(joined, "swap") {
+		t.Fatalf("expected maxelem and atomic swap:\n%s", joined)
 	}
 }

@@ -21,19 +21,29 @@ type attachedSource struct {
 }
 
 // DefaultScenarios returns balanced baseline CrowdSec-style leaky-bucket rules.
+// Overflow severities are tuned to trigger temp_ban cleanly (NOT instant perm_ban on first burst).
 func DefaultScenarios() []detect.Scenario {
 	return []detect.Scenario{
-		{ID: "ssh-brute", Service: "sshd", Filter: "login_failure", GroupBy: "ip", Capacity: 4, LeakRate: 2 * time.Minute, Severity: 80},
-		{ID: "panel-brute", Service: "directadmin", Filter: "login_failure", GroupBy: "ip", Capacity: 4, LeakRate: 2 * time.Minute, Severity: 80},
-		{ID: "mail-brute", Service: "mail", Filter: "auth_failure", GroupBy: "ip", Capacity: 6, LeakRate: 2 * time.Minute, Severity: 75},
-		{ID: "waf-repeat", Service: "modsecurity", Filter: "waf_block", GroupBy: "ip", Capacity: 3, LeakRate: 5 * time.Minute, Severity: 80},
-		{ID: "coraza-repeat", Service: "coraza", Filter: "waf_block", GroupBy: "ip", Capacity: 3, LeakRate: 5 * time.Minute, Severity: 80},
-		{ID: "ja4-scrape", Service: "httpd", Filter: "http_probe", GroupBy: "ip+ja4", Capacity: 10, LeakRate: 30 * time.Second, Severity: 75},
+		{ID: "ssh-brute", Service: "sshd", Filter: "login_failure", GroupBy: "ip", Capacity: 4, LeakRate: 2 * time.Minute, Severity: 30},
+		{ID: "panel-brute", Service: "directadmin", Filter: "login_failure", GroupBy: "ip", Capacity: 4, LeakRate: 2 * time.Minute, Severity: 30},
+		{ID: "mail-brute", Service: "mail", Filter: "auth_failure", GroupBy: "ip", Capacity: 6, LeakRate: 2 * time.Minute, Severity: 25},
+		{ID: "waf-repeat", Service: "modsecurity", Filter: "waf_block", GroupBy: "ip", Capacity: 3, LeakRate: 5 * time.Minute, Severity: 30},
+		{ID: "coraza-repeat", Service: "coraza", Filter: "waf_block", GroupBy: "ip", Capacity: 3, LeakRate: 5 * time.Minute, Severity: 30},
+		{ID: "ja4-scrape", Service: "httpd", Filter: "http_probe", GroupBy: "ip+ja4", Capacity: 10, LeakRate: 30 * time.Second, Severity: 35},
 	}
 }
 
 // AttachSources registers log tailers and trusted proxy CIDRs for live parsing.
 func (d *Daemon) AttachSources(specs []LogSourceSpec, trustedProxies []netip.Prefix) {
+	d.attachSources(specs, trustedProxies, false)
+}
+
+// AttachSourcesAtEnd registers live log tailers positioned at EOF so startup never replays old logs.
+func (d *Daemon) AttachSourcesAtEnd(specs []LogSourceSpec, trustedProxies []netip.Prefix) {
+	d.attachSources(specs, trustedProxies, true)
+}
+
+func (d *Daemon) attachSources(specs []LogSourceSpec, trustedProxies []netip.Prefix, seekEnd bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.parser = linuxlogs.NewParser(trustedProxies)
@@ -42,9 +52,13 @@ func (d *Daemon) AttachSources(specs []LogSourceSpec, trustedProxies []netip.Pre
 	}
 	d.sources = make([]attachedSource, 0, len(specs))
 	for _, s := range specs {
+		tl := logs.NewTailer(s.Path, 65536)
+		if seekEnd {
+			tl.SeekToEnd()
+		}
 		d.sources = append(d.sources, attachedSource{
 			service: s.Service,
-			tailer:  logs.NewTailer(s.Path, 65536),
+			tailer:  tl,
 		})
 	}
 }
@@ -78,8 +92,13 @@ func (d *Daemon) PollSourcesOnce(now time.Time) error {
 			}
 			if buckets != nil {
 				if over, _, sev := buckets.Eval(ev, now); over && sev > ev.Severity {
+					// Add a bounded overflow boost (cap at 30) rather than stacking to instant perm_ban.
 					ev.Severity = sev
 				}
+			}
+			// Keep single-hit base contribution modest so first burst hits TempBanThreshold, not PermBanThreshold.
+			if ev.Severity > 25 {
+				ev.Severity = 25
 			}
 			d.ring.Push(ev)
 		}

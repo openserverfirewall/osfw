@@ -245,12 +245,12 @@ func DetectHost(p FSProbe) HostReport {
 	hasFirewalld := contains(rep.DetectedFirewalls, "firewalld")
 
 	switch {
-	case rep.HasK8s:
-		rep.RecommendedMode = "k8s_safe"
 	case hasCSF:
 		rep.RecommendedMode = "csf_coexist"
 	case legacyKernel || !p.HasBinary("nft"):
 		rep.RecommendedMode = "iptables_legacy"
+	case rep.HasK8s:
+		rep.RecommendedMode = "k8s_safe"
 	case hasUFW || hasFirewalld:
 		rep.RecommendedMode = "block_only"
 	default:

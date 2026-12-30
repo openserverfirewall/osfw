@@ -53,4 +53,7 @@ func TestDaemonAttachSourcesEndToEnd(t *testing.T) {
 	if len(active) != 1 || active[0].Target != netip.MustParsePrefix("203.0.113.77/32") {
 		t.Fatalf("expected tailed SSH brute-force to ban 203.0.113.77/32, got %+v", active)
 	}
+	if active[0].Duration <= 0 {
+		t.Fatalf("C4: expected temp_ban (Duration > 0) on first brute-force overflow, NOT perm_ban! got %+v", active[0])
+	}
 }

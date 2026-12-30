@@ -22,14 +22,20 @@ import (
 	"github.com/nlksoft/nlkfw/pkg/protocol"
 )
 
+// Expirer is optionally implemented by drivers with userspace TTL tracking (e.g. Windows).
+type Expirer interface {
+	ReconcileExpired(ctx context.Context, now time.Time) error
+}
+
 // Daemon orchestrates event ingestion, detection, correlation, safe firewall enforcement,
 // persistent dead-man's switch recovery, and local IPC handling.
 type Daemon struct {
-	eff       *policy.EffectivePolicy
-	guard     *whitelist.Guard
-	safeDrv   *firewall.SafeDriver
-	queue     *firewall.ActionQueue
-	ring      *event.RingBuffer
+	eff        *policy.EffectivePolicy
+	guard      *whitelist.Guard
+	rawDrv     firewall.Driver
+	safeDrv    *firewall.SafeDriver
+	queue      *firewall.ActionQueue
+	ring       *event.RingBuffer
 	detector   *detect.Engine
 	buckets    *detect.LeakyBucketEngine
 	correlator *correlate.Engine
@@ -75,6 +81,7 @@ func NewDaemon(eff *policy.EffectivePolicy, drv firewall.Driver, st *store.Store
 	return &Daemon{
 		eff:      eff,
 		guard:    guard,
+		rawDrv:   drv,
 		safeDrv:  safeDrv,
 		queue:    queue,
 		ring:     event.NewRingBuffer(32768),
@@ -93,9 +100,14 @@ func NewDaemon(eff *policy.EffectivePolicy, drv firewall.Driver, st *store.Store
 	}, nil
 }
 
-// Start recovers any overdue dead-man's switch rollback, starts the firewall queue,
-// and begins draining the event ring buffer.
+// Start ensures the firewall driver is ready (in live mode), recovers any overdue
+// dead-man's switch rollback, starts the firewall queue, and begins polling/draining.
 func (d *Daemon) Start(ctx context.Context) error {
+	if !d.eff.Policy.DryRun {
+		if err := d.safeDrv.EnsureReady(ctx); err != nil {
+			return fmt.Errorf("firewall driver EnsureReady failed: %w", err)
+		}
+	}
 	if err := d.recoverPendingConfirm(ctx, time.Now().UTC()); err != nil {
 		return err
 	}
@@ -115,8 +127,10 @@ func (d *Daemon) Start(ctx context.Context) error {
 
 	go func() {
 		defer close(doneCh)
-		ticker := time.NewTicker(20 * time.Millisecond)
-		defer ticker.Stop()
+		drainTicker := time.NewTicker(50 * time.Millisecond)
+		defer drainTicker.Stop()
+		pollTicker := time.NewTicker(500 * time.Millisecond)
+		defer pollTicker.Stop()
 		confirmTicker := time.NewTicker(1 * time.Second)
 		defer confirmTicker.Stop()
 		for {
@@ -127,17 +141,24 @@ func (d *Daemon) Start(ctx context.Context) error {
 			case <-stopCh:
 				d.drainEvents(time.Now().UTC())
 				return
-			case <-ticker.C:
-				_ = d.PollSourcesOnce(time.Now().UTC())
+			case <-drainTicker.C:
 				d.drainEvents(time.Now().UTC())
+			case <-pollTicker.C:
+				_ = d.PollSourcesOnce(time.Now().UTC())
 			case <-confirmTicker.C:
-				if err := d.recoverPendingConfirm(ctx, time.Now().UTC()); err != nil && d.auditLog != nil {
+				now := time.Now().UTC()
+				if err := d.recoverPendingConfirm(ctx, now); err != nil && d.auditLog != nil {
 					_, _ = d.auditLog.Append("policy", "deadman_error", "daemon", "", map[string]any{"error": err.Error()})
 				}
-				d.correlator.Prune(time.Now().UTC())
-				d.detector.Prune(time.Now().UTC())
+				if exp, ok := d.rawDrv.(Expirer); ok && !d.eff.Policy.DryRun {
+					if err := exp.ReconcileExpired(ctx, now); err != nil && d.auditLog != nil {
+						_, _ = d.auditLog.Append("firewall", "expire_error", "daemon", "", map[string]any{"error": err.Error()})
+					}
+				}
+				d.correlator.Prune(now)
+				d.detector.Prune(now)
 				if d.buckets != nil {
-					d.buckets.Prune(time.Now().UTC())
+					d.buckets.Prune(now)
 				}
 			}
 		}

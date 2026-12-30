@@ -44,6 +44,23 @@ func readHeadDigest(f *os.File, n int) (string, int) {
 	return hex.EncodeToString(sum[:8]), got
 }
 
+// SeekToEnd positions the tailer at the current end of the file so live daemons
+// do not replay historical log storms on startup.
+func (t *Tailer) SeekToEnd() {
+	f, err := os.Open(t.path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return
+	}
+	t.offset = info.Size()
+	t.fileID = fileIdentity(info)
+	t.headDigest, t.headLen = readHeadDigest(f, fingerprintLen)
+}
+
 // Poll returns newly appended complete lines since the previous call.
 // Missing files return (nil, nil) without error.
 func (t *Tailer) Poll() ([]string, error) {

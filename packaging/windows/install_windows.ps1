@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][string]$BinaryPath,
-    [Parameter(Mandatory=$true)][string]$ExpectedSha256,
+    [string]$ExpectedSha256 = "",
     [string]$SwapBinaryPath = "",
     [switch]$AllowUnverified
 )
@@ -25,6 +25,9 @@ if (-not $AllowUnverified) {
 $installDir = "C:\Program Files\nlkfw"
 $dataDir = "C:\ProgramData\nlkfw"
 New-Item -ItemType Directory -Force -Path $installDir, $dataDir, "$dataDir\logs" | Out-Null
+
+# Restrict C:\ProgramData\nlkfw strictly to SYSTEM and Administrators (mirroring Linux 0750/0600).
+icacls $dataDir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
 
 Copy-Item -Force $BinaryPath "$installDir\nlkfw.exe"
 if ($SwapBinaryPath -and (Test-Path $SwapBinaryPath)) {

@@ -341,6 +341,9 @@ func cmdDaemon(args []string) error {
 	if err != nil {
 		return err
 	}
+	for _, w := range host.Warnings {
+		fmt.Fprintf(os.Stderr, "[warning] %s\n", w)
+	}
 	if runtime.GOOS != "windows" {
 		var specs []core.LogSourceSpec
 		for _, src := range host.Sources {
@@ -348,7 +351,7 @@ func cmdDaemon(args []string) error {
 				specs = append(specs, core.LogSourceSpec{Service: src.Service, Path: src.LogPath})
 			}
 		}
-		d.AttachSources(specs, nil)
+		d.AttachSourcesAtEnd(specs, nil)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -357,7 +360,7 @@ func cmdDaemon(args []string) error {
 	}
 	defer d.Stop()
 
-	if eff.Policy.IPC.Enabled {
+	if eff.Policy.IPC.Enabled && runtime.GOOS != "windows" {
 		sp := *sockPath
 		if sp == "" || (sp == "/var/run/nlkfw/admin.sock" && eff.Policy.IPC.SocketPath != "") {
 			sp = eff.Policy.IPC.SocketPath

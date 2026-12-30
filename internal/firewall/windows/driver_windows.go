@@ -60,6 +60,12 @@ func (d *WindowsDriver) ApplyBatch(ctx context.Context, add []protocol.BanReques
 		if err != nil {
 			return err
 		}
+		for _, old := range BuildNetshDeleteArgs(n.Target, protocol.DirectionBoth) {
+			_, _ = d.runner(ctx, "netsh", old...)
+		}
+		for _, old := range BuildNetshDeleteArgs(n.Target, protocol.DirectionInbound) {
+			_, _ = d.runner(ctx, "netsh", old...)
+		}
 		for _, args := range BuildNetshAddArgs(n) {
 			if out, err := d.runner(ctx, "netsh", args...); err != nil {
 				return fmt.Errorf("netsh add failed: %w (%s)", err, out)
@@ -81,12 +87,14 @@ func (d *WindowsDriver) ApplyBatch(ctx context.Context, add []protocol.BanReques
 		d.mu.Lock()
 		cur, ok := d.active[cp]
 		d.mu.Unlock()
-		dir := protocol.DirectionBoth
-		if ok {
-			dir = cur.req.Direction
+		dirs := []protocol.Direction{cur.req.Direction}
+		if !ok {
+			dirs = []protocol.Direction{protocol.DirectionBoth, protocol.DirectionInbound}
 		}
-		for _, args := range BuildNetshDeleteArgs(cp, dir) {
-			_, _ = d.runner(ctx, "netsh", args...)
+		for _, dir := range dirs {
+			for _, args := range BuildNetshDeleteArgs(cp, dir) {
+				_, _ = d.runner(ctx, "netsh", args...)
+			}
 		}
 		d.mu.Lock()
 		delete(d.active, cp)
