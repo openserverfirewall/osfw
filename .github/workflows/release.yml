@@ -39,8 +39,9 @@ jobs:
           chmod +x packaging/linux/postinstall.sh
           curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C /usr/local/bin nfpm
           for arch in amd64 arm64; do
-            OSFW_VERSION="$OSFW_VERSION" GOARCH="$arch" nfpm pkg -f packaging/linux/nfpm.yaml -p deb -t dist/
-            OSFW_VERSION="$OSFW_VERSION" GOARCH="$arch" nfpm pkg -f packaging/linux/nfpm.yaml -p rpm -t dist/
+            OSFW_VERSION="$OSFW_VERSION" GOARCH="$arch" envsubst < packaging/linux/nfpm.yaml > /tmp/nfpm-${arch}.yaml
+            nfpm pkg -f /tmp/nfpm-${arch}.yaml -p deb -t dist/
+            nfpm pkg -f /tmp/nfpm-${arch}.yaml -p rpm -t dist/
           done
           (cd dist && sha256sum osfw-* > SHA256SUMS)
       - name: Publish GitHub Release
