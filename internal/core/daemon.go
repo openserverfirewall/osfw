@@ -34,10 +34,11 @@ type Daemon struct {
 	store     *store.Store
 	auditLog  *audit.Log
 
-	mu      sync.Mutex
-	stopCh  chan struct{}
-	doneCh  chan struct{}
-	started bool
+	confirmMu sync.Mutex
+	mu        sync.Mutex
+	stopCh    chan struct{}
+	doneCh    chan struct{}
+	started   bool
 }
 
 func NewDaemon(eff *policy.EffectivePolicy, drv firewall.Driver, st *store.Store, al *audit.Log) (*Daemon, error) {
@@ -125,7 +126,11 @@ func (d *Daemon) Start(ctx context.Context) error {
 			case <-ticker.C:
 				d.drainEvents(time.Now().UTC())
 			case <-confirmTicker.C:
-				_ = d.recoverPendingConfirm(ctx, time.Now().UTC())
+				if err := d.recoverPendingConfirm(ctx, time.Now().UTC()); err != nil && d.auditLog != nil {
+					_, _ = d.auditLog.Append("policy", "deadman_error", "daemon", "", map[string]any{"error": err.Error()})
+				}
+				d.correlator.Prune(time.Now().UTC())
+				d.detector.Prune(time.Now().UTC())
 			}
 		}
 	}()
@@ -155,17 +160,20 @@ func (d *Daemon) Flush(ctx context.Context) error {
 func (d *Daemon) drainEvents(now time.Time) {
 	batch := d.ring.PopBatch(256)
 	for _, ev := range batch {
+		// Clamp untrusted future/very-stale timestamps to now so decay cannot be bypassed.
 		ts := ev.Timestamp
-		if ts.IsZero() {
+		if ts.IsZero() || ts.After(now.Add(5*time.Second)) || ts.Before(now.Add(-24*time.Hour)) {
 			ts = now
 		}
 		dec := d.correlator.Process(ev, ts)
 		if dec.Action != "none" && dec.Request != nil {
-			_ = d.queue.EnqueueBan(*dec.Request)
+			if err := d.queue.EnqueueBan(*dec.Request); err != nil {
+				continue
+			}
 			if d.auditLog != nil {
 				_, _ = d.auditLog.Append("correlate", dec.Action, "daemon", dec.Request.Target.String(), map[string]any{
-					"score":  dec.Score,
-					"layers": dec.Layers,
+					"score":   dec.Score,
+					"layers":  dec.Layers,
 					"dry_run": d.eff.Policy.DryRun,
 				})
 			}
@@ -174,6 +182,9 @@ func (d *Daemon) drainEvents(now time.Time) {
 }
 
 func (d *Daemon) recoverPendingConfirm(ctx context.Context, now time.Time) error {
+	d.confirmMu.Lock()
+	defer d.confirmMu.Unlock()
+
 	pc := d.store.Get().PendingConfirm
 	if pc == nil || now.Before(pc.Deadline) {
 		return nil
@@ -190,7 +201,9 @@ func (d *Daemon) recoverPendingConfirm(ctx context.Context, now time.Time) error
 		return fmt.Errorf("dead-man's switch rollback failed: %w", err)
 	}
 	if err := d.store.Update(func(s *store.State) error {
-		s.PendingConfirm = nil
+		if s.PendingConfirm != nil && s.PendingConfirm.ID == pc.ID && !now.Before(s.PendingConfirm.Deadline) {
+			s.PendingConfirm = nil
+		}
 		return nil
 	}); err != nil {
 		return err
@@ -203,6 +216,9 @@ func (d *Daemon) recoverPendingConfirm(ctx context.Context, now time.Time) error
 
 // ConfirmPolicy cancels an active dead-man's switch window for id.
 func (d *Daemon) ConfirmPolicy(id string) error {
+	d.confirmMu.Lock()
+	defer d.confirmMu.Unlock()
+
 	pc := d.store.Get().PendingConfirm
 	if pc == nil {
 		return errors.New("no pending policy confirmation")
@@ -211,7 +227,9 @@ func (d *Daemon) ConfirmPolicy(id string) error {
 		return fmt.Errorf("confirm id mismatch: got %q want %q", id, pc.ID)
 	}
 	if err := d.store.Update(func(s *store.State) error {
-		s.PendingConfirm = nil
+		if s.PendingConfirm != nil && s.PendingConfirm.ID == pc.ID {
+			s.PendingConfirm = nil
+		}
 		return nil
 	}); err != nil {
 		return err
@@ -235,13 +253,23 @@ func (d *Daemon) Handle(ctx context.Context, req ipc.Request) ipc.Response {
 		if req.Ban == nil {
 			return ipc.Response{OK: false, Error: "missing ban payload"}
 		}
-		if err := d.safeDrv.ApplyBatch(ctx, []protocol.BanRequest{*req.Ban}, nil); err != nil {
+		n, err := req.Ban.Normalize()
+		if err != nil {
+			return ipc.Response{OK: false, Error: err.Error()}
+		}
+		if prot, origin := d.guard.IsProtectedPrefix(n.Target); prot {
+			return ipc.Response{OK: false, Error: fmt.Sprintf("refused ban on protected prefix %s (%s)", n.Target, origin)}
+		}
+		if err := d.queue.EnqueueBan(n); err != nil {
+			return ipc.Response{OK: false, Error: err.Error()}
+		}
+		if err := d.queue.Flush(ctx); err != nil {
 			return ipc.Response{OK: false, Error: err.Error()}
 		}
 		if d.auditLog != nil {
-			_, _ = d.auditLog.Append("ban", "apply", "ipc", req.Ban.Target.String(), map[string]any{"reason": req.Ban.Reason})
+			_, _ = d.auditLog.Append("ban", "apply", "ipc", n.Target.String(), map[string]any{"reason": n.Reason, "dry_run": d.eff.Policy.DryRun})
 		}
-		return ipc.Response{OK: true}
+		return ipc.Response{OK: true, Data: map[string]any{"dry_run": d.eff.Policy.DryRun}}
 	case "remove_ban":
 		p, err := netip.ParsePrefix(req.Target)
 		if err != nil {
@@ -252,13 +280,16 @@ func (d *Daemon) Handle(ctx context.Context, req ipc.Request) ipc.Response {
 			u := addr.Unmap()
 			p = netip.PrefixFrom(u, u.BitLen())
 		}
-		if err := d.safeDrv.ApplyBatch(ctx, nil, []netip.Prefix{p}); err != nil {
+		if err := d.queue.EnqueueUnban(p); err != nil {
+			return ipc.Response{OK: false, Error: err.Error()}
+		}
+		if err := d.queue.Flush(ctx); err != nil {
 			return ipc.Response{OK: false, Error: err.Error()}
 		}
 		if d.auditLog != nil {
-			_, _ = d.auditLog.Append("ban", "remove", "ipc", p.String(), nil)
+			_, _ = d.auditLog.Append("ban", "remove", "ipc", p.String(), map[string]any{"dry_run": d.eff.Policy.DryRun})
 		}
-		return ipc.Response{OK: true}
+		return ipc.Response{OK: true, Data: map[string]any{"dry_run": d.eff.Policy.DryRun}}
 	case "confirm_policy":
 		if err := d.ConfirmPolicy(req.Target); err != nil {
 			return ipc.Response{OK: false, Error: err.Error()}

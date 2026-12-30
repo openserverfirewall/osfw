@@ -2,6 +2,7 @@ package linuxlogs
 
 import (
 	"encoding/json"
+	"net"
 	"net/netip"
 	"regexp"
 	"strings"
@@ -11,12 +12,12 @@ import (
 )
 
 var (
-	reSSH    = regexp.MustCompile(`(?i)(?:sshd|sshd-session)\[\d+\]:\s+(?:Failed password|Invalid user|Did not receive identification string|Connection closed by authenticating user).*?(?:from|user\s+\S+\s+from)\s+([0-9a-fA-F.:]+)`)
-	reDA     = regexp.MustCompile(`(?i)Failed Login Attempt:\s+\S+\s+([0-9a-fA-F.:]+)`)
-	reCPanel = regexp.MustCompile(`(?i)FAILED LOGIN\s+\S+:\s+ip=([0-9a-fA-F.:]+)`)
-	reMail   = regexp.MustCompile(`(?i)(?:auth failed|authentication failed|login failed).*?(?:from=|rip=|\[)([0-9a-fA-F.:]+)`)
-	reModSec = regexp.MustCompile(`(?i)ModSecurity:.*?\[client\s+([0-9a-fA-F.:]+)\]`)
-	reHTTP   = regexp.MustCompile(`^([0-9a-fA-F.:]+)\s+\S+\s+\S+\s+\[[^\]]+\]\s+"([^"]+)"\s+(\d{3})`)
+	reSSH       = regexp.MustCompile(`(?i)(?:sshd|sshd-session)\[\d+\]:\s+(?:Failed password|Invalid user|Did not receive identification string|Connection closed by authenticating user).*?from\s+([0-9a-fA-F.:]+)\s+port\s+\d+`)
+	reDA        = regexp.MustCompile(`(?i)Failed Login Attempt:\s+\S+\s+([0-9a-fA-F.:]+)`)
+	reCPanel    = regexp.MustCompile(`(?i)FAILED LOGIN\s+\S+:\s+ip=([0-9a-fA-F.:]+)`)
+	reMailTail  = regexp.MustCompile(`(?i)(?:rip=([0-9a-fA-F.:]+)|from=([0-9a-fA-F.:]+)|\[([0-9a-fA-F.:]+)\](?:\s*:\s*535|\s|$))`)
+	reModSecIP  = regexp.MustCompile(`(?i)\[client\s+([^\s\]]+)\]`)
+	reHTTP      = regexp.MustCompile(`^([0-9a-fA-F.:]+)\s+\S+\s+\S+\s+\[[^\]]+\]\s+"([^"]+)"\s+(\d{3})`)
 )
 
 // Parser converts heterogeneous Linux server log lines into normalized SecurityEvents.
@@ -70,7 +71,11 @@ func ExtractClientIP(directPeer netip.Addr, xffHeader string, trusted []netip.Pr
 }
 
 func parseAddr(s string) (netip.Addr, bool) {
-	a, err := netip.ParseAddr(strings.Trim(strings.TrimSpace(s), "[]"))
+	t := strings.TrimSpace(s)
+	if h, _, err := net.SplitHostPort(t); err == nil {
+		t = h
+	}
+	a, err := netip.ParseAddr(strings.Trim(t, "[]"))
 	if err != nil {
 		return netip.Addr{}, false
 	}
@@ -100,14 +105,29 @@ func (p *Parser) ParseLine(serviceHint, line string, now time.Time) (protocol.Se
 			}
 		}
 	case "mail", "exim", "dovecot", "postfix":
-		if m := reMail.FindStringSubmatch(line); len(m) == 2 {
-			if ip, ok := parseAddr(m[1]); ok {
-				return protocol.SecurityEvent{SourceIP: ip, Service: "mail", EventType: "auth_failure", Severity: 20, RawLine: line, Timestamp: now}, true
+		lower := strings.ToLower(line)
+		if !strings.Contains(lower, "failed") {
+			return protocol.SecurityEvent{}, false
+		}
+		// Pick the LAST matching IP token so attacker-controlled hostnames like `(fake[1.2.3.4]) [real]` don't spoof.
+		matches := reMailTail.FindAllStringSubmatch(line, -1)
+		for i := len(matches) - 1; i >= 0; i-- {
+			for g := 1; g < len(matches[i]); g++ {
+				if matches[i][g] != "" {
+					if ip, ok := parseAddr(matches[i][g]); ok {
+						return protocol.SecurityEvent{SourceIP: ip, Service: "mail", EventType: "auth_failure", Severity: 20, RawLine: line, Timestamp: now}, true
+					}
+				}
 			}
 		}
 	case "modsecurity", "waf":
-		if m := reModSec.FindStringSubmatch(line); len(m) == 2 {
-			if ip, ok := parseAddr(m[1]); ok {
+		if !strings.Contains(strings.ToLower(line), "modsecurity:") {
+			return protocol.SecurityEvent{}, false
+		}
+		matches := reModSecIP.FindAllStringSubmatch(line, -1)
+		if len(matches) > 0 {
+			last := matches[len(matches)-1]
+			if ip, ok := parseAddr(last[1]); ok {
 				return protocol.SecurityEvent{SourceIP: ip, Service: "modsecurity", EventType: "waf_block", Severity: 30, RawLine: line, Timestamp: now}, true
 			}
 		}
@@ -116,10 +136,8 @@ func (p *Parser) ParseLine(serviceHint, line string, now time.Time) (protocol.Se
 			if ip, ok := parseAddr(m[1]); ok {
 				sev := 0
 				switch m[3] {
-				case "401", "403":
+				case "401", "403", "429":
 					sev = 10
-				case "404":
-					sev = 5
 				default:
 					return protocol.SecurityEvent{}, false
 				}
@@ -136,15 +154,18 @@ func (p *Parser) ParseLine(serviceHint, line string, now time.Time) (protocol.Se
 		if err := json.Unmarshal([]byte(line), &rec); err != nil {
 			return protocol.SecurityEvent{}, false
 		}
+		sev := 0
+		switch rec.Status {
+		case 401, 403, 429:
+			sev = 20
+		default:
+			return protocol.SecurityEvent{}, false
+		}
 		peer, ok := parseAddr(rec.RemoteAddr)
 		if !ok {
 			return protocol.SecurityEvent{}, false
 		}
 		realIP := ExtractClientIP(peer, rec.XFF, p.trustedProxies)
-		sev := 10
-		if rec.Status == 401 || rec.Status == 403 {
-			sev = 20
-		}
 		return protocol.SecurityEvent{
 			SourceIP:  realIP,
 			Service:   "httpd",

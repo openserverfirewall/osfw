@@ -5,16 +5,29 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/nlkfw daemon --config /etc/nlkfw/nlkfw.yaml --state /var/lib/nlkfw/state.json --audit /var/log/nlkfw/audit.jsonl --socket /var/run/nlkfw/admin.sock
+UMask=0027
+RuntimeDirectory=nlkfw
+RuntimeDirectoryMode=0750
+StateDirectory=nlkfw
+LogsDirectory=nlkfw
+ExecStart=/usr/local/bin/nlkfw daemon --config /etc/nlkfw/nlkfw.yaml --state /var/lib/nlkfw/state.json --audit /var/log/nlkfw/audit.jsonl --socket /run/nlkfw/admin.sock
 Restart=on-failure
 RestartSec=3s
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
 PrivateTmp=true
-ReadWritePaths=/var/lib/nlkfw /var/run/nlkfw /var/log/nlkfw
+PrivateDevices=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+ReadWritePaths=/var/lib/nlkfw /run/nlkfw /var/log/nlkfw
+# For csf_coexist mode, add a drop-in override: ReadWritePaths=/etc/csf /var/lib/csf
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_DAC_READ_SEARCH CAP_CHOWN
-AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW CAP_DAC_READ_SEARCH CAP_CHOWN
 
 [Install]
 WantedBy=multi-user.target

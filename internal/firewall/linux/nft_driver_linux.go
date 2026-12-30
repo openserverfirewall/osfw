@@ -57,7 +57,21 @@ func (d *NftDriver) EnsureReady(ctx context.Context) error {
 }
 
 func (d *NftDriver) ApplyBatch(ctx context.Context, add []protocol.BanRequest, remove []netip.Prefix) error {
-	script, err := RenderNftBatch(add, remove)
+	d.mu.Lock()
+	var rems []BanRemoval
+	for _, p := range remove {
+		cp, err := protocol.CanonicalPrefix(p)
+		if err != nil {
+			d.mu.Unlock()
+			return err
+		}
+		if cur, ok := d.active[cp]; ok {
+			rems = append(rems, BanRemoval{Prefix: cp, Direction: cur.Direction})
+		}
+	}
+	d.mu.Unlock()
+
+	script, err := RenderNftBatchTargeted(add, rems)
 	if err != nil {
 		return err
 	}
@@ -66,10 +80,12 @@ func (d *NftDriver) ApplyBatch(ctx context.Context, add []protocol.BanRequest, r
 	}
 	d.mu.Lock()
 	for _, r := range add {
-		d.active[r.Target] = r
+		if n, err := r.Normalize(); err == nil {
+			d.active[n.Target] = n
+		}
 	}
-	for _, p := range remove {
-		delete(d.active, p)
+	for _, rem := range rems {
+		delete(d.active, rem.Prefix)
 	}
 	d.mu.Unlock()
 	return nil

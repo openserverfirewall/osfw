@@ -107,7 +107,11 @@ func (d *CsfDriver) ApplyBatch(ctx context.Context, add []protocol.BanRequest, r
 		target := formatElem(n.Target)
 		reason := sanitizeReason(n.Reason)
 		if n.Duration > 0 {
-			secs := strconv.FormatInt(int64(n.Duration/time.Second), 10)
+			secsNum := int64(n.Duration / time.Second)
+			if secsNum < 1 {
+				secsNum = 1
+			}
+			secs := strconv.FormatInt(secsNum, 10)
 			if _, err := d.runWithBackoff(ctx, "-td", target, secs, reason); err != nil {
 				return err
 			}
@@ -126,8 +130,12 @@ func (d *CsfDriver) ApplyBatch(ctx context.Context, add []protocol.BanRequest, r
 			return err
 		}
 		target := formatElem(cp)
-		_, _ = d.runWithBackoff(ctx, "-tr", target)
-		_, _ = d.runWithBackoff(ctx, "-dr", target)
+		if out, err := d.runWithBackoff(ctx, "-tr", target); err != nil && !strings.Contains(strings.ToLower(out+err.Error()), "not found") {
+			return fmt.Errorf("csf -tr %s failed: %w", target, err)
+		}
+		if out, err := d.runWithBackoff(ctx, "-dr", target); err != nil && !strings.Contains(strings.ToLower(out+err.Error()), "not found") {
+			return fmt.Errorf("csf -dr %s failed: %w", target, err)
+		}
 		d.mu.Lock()
 		delete(d.active, cp)
 		d.mu.Unlock()
@@ -155,7 +163,9 @@ func (d *CsfDriver) HealthCheck(ctx context.Context) error {
 	return d.EnsureReady(ctx)
 }
 
-func (d *CsfDriver) Rollback(context.Context, []byte) error { return nil }
+func (d *CsfDriver) Rollback(context.Context, []byte) error {
+	return fmt.Errorf("rollback is not supported in csf_coexist mode")
+}
 
 // CheckCsgetStatus checks whether CSF's unauthenticated auto-updater `csget` is present.
 // Read-only: never modifies CSF files silently.

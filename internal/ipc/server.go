@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // Server serves framed JSONL IPC requests with peer-credential checks and bounded idempotency cache.
@@ -68,7 +69,12 @@ func (s *Server) ListenAndServeUnix(ctx context.Context) error {
 	if err := os.MkdirAll(filepath.Dir(s.addr), 0o750); err != nil {
 		return err
 	}
-	_ = os.Remove(s.addr)
+	if fi, err := os.Lstat(s.addr); err == nil {
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("refusing symlink at IPC socket path %q", s.addr)
+		}
+		_ = os.Remove(s.addr)
+	}
 	ln, err := net.Listen("unix", s.addr)
 	if err != nil {
 		return err
@@ -77,6 +83,8 @@ func (s *Server) ListenAndServeUnix(ctx context.Context) error {
 		_ = ln.Close()
 		return err
 	}
+	defer os.Remove(s.addr)
+	sem := make(chan struct{}, 64)
 	go func() {
 		<-ctx.Done()
 		_ = ln.Close()
@@ -89,7 +97,15 @@ func (s *Server) ListenAndServeUnix(ctx context.Context) error {
 			}
 			return err
 		}
-		go s.ServeConn(ctx, conn)
+		select {
+		case sem <- struct{}{}:
+			go func() {
+				defer func() { <-sem }()
+				s.ServeConn(ctx, conn)
+			}()
+		default:
+			_ = conn.Close()
+		}
 	}
 }
 
@@ -108,6 +124,7 @@ func (s *Server) ServeConn(ctx context.Context, conn net.Conn) {
 	r := bufio.NewReaderSize(conn, 16*1024)
 	enc := json.NewEncoder(conn)
 	for {
+		_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
 		line, isPrefix, err := readBoundedLine(r, MaxFrameBytes)
 		if err != nil {
 			if errors.Is(err, io.EOF) {

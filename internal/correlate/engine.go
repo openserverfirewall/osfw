@@ -261,6 +261,11 @@ func (e *Engine) Prune(now time.Time) {
 			delete(e.ips, ip)
 		}
 	}
+	for pref, sub := range e.subnets {
+		if decayScore(sub.score, now.Sub(sub.lastSeen), e.cfg.HalfLife) < 0.5 {
+			delete(e.subnets, pref)
+		}
+	}
 	if len(e.ips) <= e.cfg.MaxTrackedIPs {
 		return
 	}

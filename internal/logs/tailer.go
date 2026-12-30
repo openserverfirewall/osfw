@@ -19,7 +19,9 @@ type Tailer struct {
 	offset       int64
 	fileID       string
 	headDigest   string
+	headLen      int
 	partial      string
+	droppingLine bool
 }
 
 func NewTailer(path string, maxLineBytes int) *Tailer {
@@ -29,56 +31,66 @@ func NewTailer(path string, maxLineBytes int) *Tailer {
 	return &Tailer{path: path, maxLineBytes: maxLineBytes}
 }
 
-func readHeadDigest(f *os.File) string {
-	buf := make([]byte, fingerprintLen)
-	n, _ := f.ReadAt(buf, 0)
-	if n == 0 {
-		return ""
+func readHeadDigest(f *os.File, n int) (string, int) {
+	if n <= 0 || n > fingerprintLen {
+		n = fingerprintLen
 	}
-	sum := sha256.Sum256(buf[:n])
-	return hex.EncodeToString(sum[:8])
+	buf := make([]byte, n)
+	got, _ := f.ReadAt(buf, 0)
+	if got == 0 {
+		return "", 0
+	}
+	sum := sha256.Sum256(buf[:got])
+	return hex.EncodeToString(sum[:8]), got
 }
 
 // Poll returns newly appended complete lines since the previous call.
 // Missing files return (nil, nil) without error.
 func (t *Tailer) Poll() ([]string, error) {
-	info, err := os.Stat(t.path)
+	f, err := os.Open(t.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			t.offset = 0
 			t.fileID = ""
 			t.headDigest = ""
+			t.headLen = 0
 			t.partial = ""
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	f, err := os.Open(t.path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
+			t.droppingLine = false
 			return nil, nil
 		}
 		return nil, err
 	}
 	defer f.Close()
 
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+
 	id := fileIdentity(info)
-	head := readHeadDigest(f)
 	rotated := false
 	if id != "" && t.fileID != "" && id != t.fileID {
 		rotated = true
-	} else if head != "" && t.headDigest != "" && head != t.headDigest {
-		rotated = true
 	} else if info.Size() < t.offset {
 		rotated = true
+	} else if t.headDigest != "" && t.headLen > 0 {
+		// Compare strictly over previously hashed prefix length so small growing files don't falsely rotate.
+		curDigest, curLen := readHeadDigest(f, t.headLen)
+		if curLen < t.headLen || curDigest != t.headDigest {
+			rotated = true
+		}
 	}
 	if rotated {
 		t.offset = 0
 		t.partial = ""
+		t.droppingLine = false
+		t.headDigest = ""
+		t.headLen = 0
 	}
 	t.fileID = id
-	t.headDigest = head
+	if t.headDigest == "" {
+		t.headDigest, t.headLen = readHeadDigest(f, fingerprintLen)
+	}
 
 	if _, err := f.Seek(t.offset, io.SeekStart); err != nil {
 		return nil, err
@@ -88,31 +100,41 @@ func (t *Tailer) Poll() ([]string, error) {
 	var lines []string
 	var readBytes int64
 	for {
-		chunk, err := r.ReadString('\n')
-		readBytes += int64(len(chunk))
-		if len(chunk) > 0 {
-			if strings.HasSuffix(chunk, "\n") {
-				full := t.partial + strings.TrimRight(chunk, "\r\n")
-				t.partial = ""
-				if len(full) > t.maxLineBytes {
-					full = full[:t.maxLineBytes]
-				}
-				if full != "" {
-					lines = append(lines, full)
+		frag, err := r.ReadSlice('\n')
+		readBytes += int64(len(frag))
+		if len(frag) > 0 && !t.droppingLine {
+			rem := t.maxLineBytes - len(t.partial)
+			if rem > 0 {
+				if len(frag) > rem {
+					t.partial += string(frag[:rem])
+					t.droppingLine = true
+				} else {
+					t.partial += string(frag)
 				}
 			} else {
-				t.partial += chunk
-				if len(t.partial) > t.maxLineBytes {
-					t.partial = t.partial[:t.maxLineBytes]
-				}
+				t.droppingLine = true
 			}
 		}
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break
+		if err == nil {
+			full := strings.TrimRight(t.partial, "\r\n")
+			t.partial = ""
+			t.droppingLine = false
+			if len(full) > t.maxLineBytes {
+				full = full[:t.maxLineBytes]
 			}
-			return lines, err
+			if full != "" {
+				lines = append(lines, full)
+			}
+			continue
 		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		t.offset += readBytes
+		return lines, err
 	}
 	t.offset += readBytes
 	return lines, nil

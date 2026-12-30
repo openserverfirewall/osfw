@@ -89,3 +89,23 @@ func (e *Engine) CheckRate(ip netip.Addr, service string, now time.Time) bool {
 	e.windows[key] = kept
 	return len(kept) >= e.cfg.RateThreshold
 }
+
+// Prune removes stale rate-window keys to keep RSS bounded under sustained scans.
+func (e *Engine) Prune(now time.Time) {
+	cutoff := now.Add(-e.cfg.RateWindow)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for k, hits := range e.windows {
+		kept := hits[:0]
+		for _, ts := range hits {
+			if !ts.Before(cutoff) {
+				kept = append(kept, ts)
+			}
+		}
+		if len(kept) == 0 {
+			delete(e.windows, k)
+		} else {
+			e.windows[k] = kept
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -333,13 +334,19 @@ func cmdDaemon(args []string) error {
 	}
 	defer d.Stop()
 
-	if eff.Policy.IPC.Enabled && *sockPath != "" {
-		srv := ipc.NewServer(*sockPath, d, []uint32{0}, nil)
-		go func() {
-			if err := srv.ListenAndServeUnix(ctx); err != nil {
-				fmt.Fprintf(os.Stderr, "ipc error: %v\n", err)
-			}
-		}()
+	if eff.Policy.IPC.Enabled {
+		sp := *sockPath
+		if sp == "" || (sp == "/var/run/nlkfw/admin.sock" && eff.Policy.IPC.SocketPath != "") {
+			sp = eff.Policy.IPC.SocketPath
+		}
+		if sp != "" {
+			srv := ipc.NewServer(sp, d, []uint32{0}, nil)
+			go func() {
+				if err := srv.ListenAndServeUnix(ctx); err != nil {
+					fmt.Fprintf(os.Stderr, "ipc error: %v\n", err)
+				}
+			}()
+		}
 	}
 	fmt.Printf("nlkfw %s started (mode=%s, dry_run=%v)\n", Version, eff.Policy.Mode, eff.Policy.DryRun)
 	<-ctx.Done()
@@ -349,9 +356,20 @@ func cmdDaemon(args []string) error {
 func cmdConfirm(args []string) error {
 	fs := flag.NewFlagSet("confirm", flag.ContinueOnError)
 	statePath := fs.String("state", "/var/lib/nlkfw/state.json", "state file path")
+	sockPath := fs.String("socket", "/var/run/nlkfw/admin.sock", "Unix IPC socket path")
 	id := fs.String("id", "", "optional pending change id")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	// Prefer live daemon IPC to avoid split-brain state.json edits.
+	if *sockPath != "" {
+		if resp, err := sendUnixIPC(*sockPath, ipc.Request{ID: "cli-confirm", Op: "confirm_policy", Target: *id}); err == nil {
+			if !resp.OK {
+				return fmt.Errorf("daemon rejected confirm: %s", resp.Error)
+			}
+			fmt.Println("confirmed pending policy via daemon IPC")
+			return nil
+		}
 	}
 	st, err := store.Open(*statePath)
 	if err != nil {
@@ -366,13 +384,32 @@ func cmdConfirm(args []string) error {
 		return fmt.Errorf("confirm id mismatch: got %q want %q", *id, pc.ID)
 	}
 	if err := st.Update(func(s *store.State) error {
-		s.PendingConfirm = nil
+		if s.PendingConfirm != nil && s.PendingConfirm.ID == pc.ID {
+			s.PendingConfirm = nil
+		}
 		return nil
 	}); err != nil {
 		return err
 	}
-	fmt.Printf("confirmed pending policy %s\n", pc.ID)
+	fmt.Printf("confirmed pending policy %s (offline)\n", pc.ID)
 	return nil
+}
+
+func sendUnixIPC(sockPath string, req ipc.Request) (ipc.Response, error) {
+	conn, err := (&net.Dialer{Timeout: 2 * time.Second}).Dial("unix", sockPath)
+	if err != nil {
+		return ipc.Response{}, err
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	if err := json.NewEncoder(conn).Encode(req); err != nil {
+		return ipc.Response{}, err
+	}
+	var resp ipc.Response
+	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
+		return ipc.Response{}, err
+	}
+	return resp, nil
 }
 
 func cmdCSF(args []string) error {

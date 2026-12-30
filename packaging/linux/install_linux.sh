@@ -1,28 +1,44 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BIN_SRC="${1:-./nlkfw-linux-amd64}"
-EXPECTED_SHA="${2:-}"
-
-if [[ ! -f "$BIN_SRC" ]]; then
-  echo "error: binary not found at $BIN_SRC" >&2
+if [[ "${EUID}" -ne 0 ]]; then
+  echo "error: run as root" >&2
   exit 1
 fi
-if [[ -n "$EXPECTED_SHA" ]]; then
-  ACTUAL_SHA="$(sha256sum "$BIN_SRC" | awk '{print $1}')"
-  if [[ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
-    echo "error: sha256 mismatch (got $ACTUAL_SHA want $EXPECTED_SHA)" >&2
+if ! command -v nft >/dev/null 2>&1; then
+  echo "error: nftables ('nft') is required for native mode" >&2
+  exit 1
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+BIN_SRC="${1:-}"
+EXPECTED_SHA="${2:-}"
+
+if [[ -z "$BIN_SRC" || ! -f "$BIN_SRC" ]]; then
+  echo "usage: $0 <path-to-nlkfw-binary> <expected-sha256|--allow-unverified>" >&2
+  exit 1
+fi
+if [[ "$EXPECTED_SHA" != "--allow-unverified" ]]; then
+  if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-fA-F]{64}$ ]]; then
+    echo "error: provide a 64-hex SHA-256 digest (or explicit --allow-unverified)" >&2
+    exit 1
+  fi
+  ACTUAL_SHA="$(sha256sum "$BIN_SRC" | awk '{print tolower($1)}')"
+  WANT_SHA="$(echo "$EXPECTED_SHA" | tr '[:upper:]' '[:lower:]')"
+  if [[ "$ACTUAL_SHA" != "$WANT_SHA" ]]; then
+    echo "error: sha256 mismatch (got $ACTUAL_SHA want $WANT_SHA)" >&2
     exit 1
   fi
 fi
 
-install -d -m 0750 /etc/nlkfw /var/lib/nlkfw /var/run/nlkfw /var/log/nlkfw
+install -d -m 0750 /etc/nlkfw /var/lib/nlkfw /var/log/nlkfw
 install -m 0755 "$BIN_SRC" /usr/local/bin/nlkfw
 if [[ ! -f /etc/nlkfw/nlkfw.yaml ]]; then
-  install -m 0600 ./configs/nlkfw.example.yaml /etc/nlkfw/nlkfw.yaml
+  install -m 0600 "${REPO_ROOT}/configs/nlkfw.example.yaml" /etc/nlkfw/nlkfw.yaml
 fi
 
 /usr/local/bin/nlkfw config validate --config /etc/nlkfw/nlkfw.yaml
-install -m 0644 ./packaging/linux/nlkfw.service /etc/systemd/system/nlkfw.service
+install -m 0644 "${SCRIPT_DIR}/nlkfw.service" /etc/systemd/system/nlkfw.service
 systemctl daemon-reload
 echo "nlkfw installed (dry_run=true by default). Review /etc/nlkfw/nlkfw.yaml before enabling."
