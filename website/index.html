@@ -196,6 +196,32 @@ header.nav{position:sticky;top:0;z-index:40;background:var(--nav-bg);backdrop-fi
 .sim-out.is-drop{border-left-color:#fb7185}
 .sim-out.is-allow{border-left-color:#34d399}
 
+/* Interactive 3D Defense Fortress Band */
+.fortress-band{padding:56px 0 64px;border-bottom:1px solid var(--border);background:var(--bg)}
+.fortress-shell{position:relative;border:1px solid var(--border);border-radius:20px;overflow:hidden;background:#f4f7fc;box-shadow:var(--shadow-md)}
+[data-theme="dark"] .fortress-shell{background:#070d1a;border-color:#1e2d4a}
+.fortress-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border);background:rgba(255,255,255,.76);backdrop-filter:blur(8px);flex-wrap:wrap}
+[data-theme="dark"] .fortress-top{background:rgba(11,18,33,.78);border-color:#1e2d4a}
+.fortress-title{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--ink-strong)}
+.fortress-dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(4,120,87,.18)}
+.fortress-modes{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.f-btn{font-family:var(--mono);font-size:11px;font-weight:600;padding:5px 10px;border-radius:6px;border:1px solid var(--border-strong);background:var(--surface);color:var(--muted);cursor:pointer;transition:all .15s}
+.f-btn:hover{border-color:var(--accent);color:var(--ink-strong)}
+.f-btn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.fortress-stage{position:relative;width:100%;height:430px;cursor:grab;touch-action:none;user-select:none}
+.fortress-stage:active{cursor:grabbing}
+.fortress-stage canvas{display:block;width:100%;height:100%}
+.fortress-hud{position:absolute;left:16px;right:16px;bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;pointer-events:none;flex-wrap:wrap}
+.hud-pills{display:flex;gap:8px;flex-wrap:wrap}
+.hud-pill{font-family:var(--mono);font-size:11px;font-weight:600;padding:5px 10px;border-radius:7px;background:rgba(255,255,255,.86);border:1px solid var(--border);color:var(--ink-strong);backdrop-filter:blur(6px)}
+[data-theme="dark"] .hud-pill{background:rgba(11,18,33,.82);border-color:#223456;color:#e2e8f0}
+.hud-pill .k{color:var(--dim);margin-right:5px}
+.hud-pill .ok-v{color:var(--ok)}
+.hud-pill .bad-v{color:var(--bad)}
+.hud-hint{font-family:var(--mono);font-size:10.5px;color:var(--dim);background:rgba(255,255,255,.78);border:1px solid var(--border);padding:4px 9px;border-radius:6px;backdrop-filter:blur(6px)}
+[data-theme="dark"] .hud-hint{background:rgba(11,18,33,.72);border-color:#223456;color:#94a3b8}
+@media(max-width:780px){.fortress-stage{height:330px}.hud-hint{display:none}}
+
 /* Unified Console Line-Art Band (Duotone Midnight Ink + Cobalt) */
 .uni-band{padding:64px 0 56px;border-bottom:1px solid var(--border);background:linear-gradient(180deg,var(--bg-alt) 0%,var(--bg) 100%);text-align:center}
 .uni-band h2{margin:0 0 12px;font-family:var(--display);font-size:clamp(1.85rem,3.4vw,2.65rem);font-weight:700;letter-spacing:-.035em;color:var(--ink-strong)}
@@ -763,6 +789,25 @@ footer{background:#0b1221;color:#94a3b8;padding:56px 0 36px;border-top:1px solid
       + renderSim()
       + '</div></div></section>'
 
+      + '<section class="fortress-band"><div class="wrap">'
+      + '<div class="sec-top" style="margin-bottom:22px"><div><div class="eyebrow">' + (tr ? 'Canlı 3B Mimari' : 'Interactive 3D Engine') + '</div><h2>' + (tr ? 'Gerçek zamanlı 3B savunma küresi.' : 'Real-time 3D defense fortress.') + '</h2></div>'
+      + '<p>' + (tr ? 'Sürükleyerek döndürün, saldırı dalgasını tetikleyin; nftables, WAAP ve Docker köprü katmanlarının trafiği nasıl süzdüğünü görün.' : 'Drag to orbit and switch traffic modes to inspect how nftables, WAAP and Docker orbital gates deflect hostile packets.') + '</p></div>'
+      + '<div class="fortress-shell">'
+      + '<div class="fortress-top"><div class="fortress-title"><span class="fortress-dot"></span><span>osfw-core · 3D packet &amp; shield telemetry</span></div>'
+      + '<div class="fortress-modes">'
+      + '<button type="button" class="f-btn active" data-fmode="normal">' + (tr ? 'Normal' : 'Balanced') + '</button>'
+      + '<button type="button" class="f-btn" data-fmode="ddos">' + (tr ? 'DDoS Dalgası' : 'DDoS Wave') + '</button>'
+      + '<button type="button" class="f-btn" data-fmode="docker">' + (tr ? 'Docker Ağı' : 'Docker Mesh') + '</button>'
+      + '<button type="button" class="f-btn" id="fPauseBtn">' + (tr ? 'Duraklat' : 'Pause') + '</button>'
+      + '</div></div>'
+      + '<div class="fortress-stage" id="fortressStage"><canvas id="fortressCanvas" aria-label="Interactive 3D OSFW Defense Fortress"></canvas>'
+      + '<div class="fortress-hud"><div class="hud-pills">'
+      + '<div class="hud-pill"><span class="k">BLOCKED/S</span><span id="hudBlk" class="bad-v">18</span></div>'
+      + '<div class="hud-pill"><span class="k">ALLOWED/S</span><span id="hudAll" class="ok-v">142</span></div>'
+      + '<div class="hud-pill"><span class="k">GATES</span><span>L3/L4 · L7 · Ed25519</span></div>'
+      + '</div><div class="hud-hint">' + (tr ? 'Sürükle: döndür · Mod seç' : 'Drag to rotate · Switch modes') + '</div></div></div>'
+      + '</div></div></section>'
+
       + '<section class="uni-band"><div class="wrap">'
       + '<div class="eyebrow">' + (tr ? 'Tek Çatı Altında' : 'Unified Platform') + '</div>'
       + '<h2>' + (tr ? 'Çekirdeğine kadar <em>birleşik savunma.</em>' : 'Unified <em>to the core.</em>') + '</h2>'
@@ -939,6 +984,340 @@ footer{background:#0b1221;color:#94a3b8;padding:56px 0 36px;border-top:1px solid
       }).join('') + '</div>';
   }
 
+  var _fRAF = 0;
+  var _fStop = null;
+  function initFortress3D() {
+    if (_fStop) { _fStop(); _fStop = null; }
+    var stage = document.getElementById('fortressStage');
+    var canvas = document.getElementById('fortressCanvas');
+    if (!stage || !canvas || !canvas.getContext) return;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    var W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
+    function resize() {
+      W = stage.clientWidth || 900;
+      H = stage.clientHeight || 420;
+      canvas.width = Math.max(1, Math.floor(W * DPR));
+      canvas.height = Math.max(1, Math.floor(H * DPR));
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    resize();
+
+    var yaw = 0.45, pitch = 0.28, vyaw = 0.0042, vpitch = 0;
+    var dragging = false, lx = 0, ly = 0, paused = false, fmode = 'normal';
+    var blkCount = 18, allCount = 142, tick = 0;
+
+    // Icosahedron vertices & faces (pure math, crisp faceted vault)
+    var phi = (1 + Math.sqrt(5)) / 2;
+    var rawV = [
+      [-1,phi,0],[1,phi,0],[-1,-phi,0],[1,-phi,0],
+      [0,-1,phi],[0,1,phi],[0,-1,-phi],[0,1,-phi],
+      [phi,0,-1],[phi,0,1],[-phi,0,-1],[-phi,0,1]
+    ].map(function(v){
+      var l = Math.hypot(v[0], v[1], v[2]);
+      return [v[0]/l, v[1]/l, v[2]/l];
+    });
+    var faces = [
+      [0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],
+      [1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
+      [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
+      [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]
+    ];
+    var edges = [];
+    var seenE = {};
+    faces.forEach(function(f){
+      [[f[0],f[1]],[f[1],f[2]],[f[2],f[0]]].forEach(function(e){
+        var k = e[0]<e[1] ? e[0]+'-'+e[1] : e[1]+'-'+e[0];
+        if (!seenE[k]) { seenE[k] = 1; edges.push(e); }
+      });
+    });
+
+    var nodes = [
+      { label: 'nftables', a: 0.0, inc: 0.35, r: 1.92 },
+      { label: 'Docker', a: 1.05, inc: -0.28, r: 1.98 },
+      { label: 'WAAP/CRS', a: 2.1, inc: 0.42, r: 1.92 },
+      { label: 'FIM', a: 3.14, inc: -0.35, r: 1.98 },
+      { label: 'CVE Feed', a: 4.19, inc: 0.28, r: 1.92 },
+      { label: 'Fleet Hub', a: 5.24, inc: -0.4, r: 1.98 }
+    ];
+
+    var packets = [];
+    var ripples = [];
+    function spawnPacket() {
+      var th = Math.random() * Math.PI * 2;
+      var ph = (Math.random() - 0.5) * Math.PI * 0.85;
+      var rStart = 2.65 + Math.random() * 0.45;
+      var hostileRate = fmode === 'ddos' ? 0.78 : (fmode === 'docker' ? 0.16 : 0.42);
+      var hostile = Math.random() < hostileRate;
+      packets.push({
+        sx: Math.cos(ph) * Math.cos(th) * rStart,
+        sy: Math.sin(ph) * rStart,
+        sz: Math.cos(ph) * Math.sin(th) * rStart,
+        t: 0,
+        speed: (fmode === 'ddos' ? 0.022 : 0.014) + Math.random() * 0.008,
+        hostile: hostile,
+        deflected: false,
+        dx: 0, dy: 0, dz: 0
+      });
+    }
+
+    function rot(x, y, z) {
+      var cy = Math.cos(yaw), sy = Math.sin(yaw);
+      var cx = Math.cos(pitch), sx = Math.sin(pitch);
+      var x1 = x * cy + z * sy;
+      var z1 = -x * sy + z * cy;
+      var y2 = y * cx - z1 * sx;
+      var z2 = y * sx + z1 * cx;
+      return [x1, y2, z2];
+    }
+
+    function proj(p, scale, fov) {
+      var d = fov / (fov + p[2]);
+      return [W * 0.5 + p[0] * scale * d, H * 0.48 + p[1] * scale * d, d, p[2]];
+    }
+
+    function drawRing(radius, tiltX, tiltZ, spin, color, width, dash) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.setLineDash(dash || []);
+      ctx.beginPath();
+      var scale = Math.min(W, H) * 0.34;
+      for (var i = 0; i <= 72; i++) {
+        var a = (i / 72) * Math.PI * 2 + spin;
+        var x = Math.cos(a) * radius;
+        var y = Math.sin(a) * radius * Math.sin(tiltX);
+        var z = Math.sin(a) * radius * Math.cos(tiltX);
+        var xz = x * Math.cos(tiltZ) - y * Math.sin(tiltZ);
+        var yz = x * Math.sin(tiltZ) + y * Math.cos(tiltZ);
+        var pr = proj(rot(xz, yz, z), scale, 6.2);
+        if (i === 0) ctx.moveTo(pr[0], pr[1]); else ctx.lineTo(pr[0], pr[1]);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function frame() {
+      var dark = document.documentElement.dataset.theme === 'dark';
+      ctx.clearRect(0, 0, W, H);
+      var scale = Math.min(W, H) * 0.34;
+
+      if (!paused && !dragging) {
+        yaw += vyaw;
+        pitch += vpitch;
+        vpitch *= 0.94;
+        vyaw += (0.0042 - vyaw) * 0.03;
+      }
+
+      // Subtle architectural backdrop grid halo (very restrained)
+      var grad = ctx.createRadialGradient(W * 0.5, H * 0.48, 12, W * 0.5, H * 0.48, scale * 2.5);
+      if (dark) {
+        grad.addColorStop(0, 'rgba(37,99,235,0.22)');
+        grad.addColorStop(0.55, 'rgba(11,18,33,0.06)');
+        grad.addColorStop(1, 'rgba(7,13,26,0)');
+      } else {
+        grad.addColorStop(0, 'rgba(11,87,208,0.12)');
+        grad.addColorStop(0.6, 'rgba(226,232,240,0.06)');
+        grad.addColorStop(1, 'rgba(244,247,252,0)');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      // 3 orbital defense rings
+      drawRing(1.56, 0.35, 0.18, tick * 0.003, dark ? 'rgba(96,165,250,0.42)' : 'rgba(11,87,208,0.30)', 1.4, []);
+      drawRing(1.88, -0.45, -0.25, -tick * 0.002, dark ? 'rgba(52,211,153,0.32)' : 'rgba(4,120,87,0.24)', 1.1, [5, 5]);
+      drawRing(2.12, 0.92, 0.5, tick * 0.0014, dark ? 'rgba(148,163,184,0.28)' : 'rgba(15,23,42,0.16)', 1, [2, 6]);
+
+      // Core faceted icosahedron (depth-sorted + directional Lambert shading)
+      var coreR = 0.88;
+      var tVerts = rawV.map(function(v){
+        var r = rot(v[0] * coreR, v[1] * coreR, v[2] * coreR);
+        return { p: r, s: proj(r, scale, 6.2) };
+      });
+      var drawFaces = faces.map(function(f){
+        var a = tVerts[f[0]].p, b = tVerts[f[1]].p, c = tVerts[f[2]].p;
+        var ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
+        var vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
+        var nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
+        var nl = Math.hypot(nx, ny, nz) || 1;
+        nx/=nl; ny/=nl; nz/=nl;
+        var light = Math.max(0, nx*0.48 - ny*0.62 + nz*0.62);
+        return { f: f, z: (a[2]+b[2]+c[2])/3, nz: nz, light: light };
+      }).sort(function(x, y){ return y.z - x.z; });
+
+      drawFaces.forEach(function(df){
+        if (df.nz > 0.22) return;
+        var s0 = tVerts[df.f[0]].s, s1 = tVerts[df.f[1]].s, s2 = tVerts[df.f[2]].s;
+        ctx.beginPath();
+        ctx.moveTo(s0[0], s0[1]); ctx.lineTo(s1[0], s1[1]); ctx.lineTo(s2[0], s2[1]);
+        ctx.closePath();
+        var shade = 0.22 + df.light * 0.62;
+        ctx.fillStyle = dark
+          ? 'rgba(' + Math.round(14 + shade * 45) + ',' + Math.round(52 + shade * 110) + ',' + Math.round(125 + shade * 125) + ',0.78)'
+          : 'rgba(' + Math.round(11 + shade * 28) + ',' + Math.round(80 + shade * 82) + ',' + Math.round(196 + shade * 55) + ',0.86)';
+        ctx.fill();
+        ctx.strokeStyle = dark ? 'rgba(147,197,253,0.45)' : 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      });
+
+      // Outer geodesic wireframe shield
+      var shR = 1.44;
+      ctx.strokeStyle = dark ? 'rgba(77,141,255,0.28)' : 'rgba(15,23,42,0.16)';
+      ctx.lineWidth = 0.9;
+      edges.forEach(function(e){
+        var p0 = proj(rot(rawV[e[0]][0]*shR, rawV[e[0]][1]*shR, rawV[e[0]][2]*shR), scale, 6.2);
+        var p1 = proj(rot(rawV[e[1]][0]*shR, rawV[e[1]][1]*shR, rawV[e[1]][2]*shR), scale, 6.2);
+        ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+      });
+
+      // Core label
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('OSFW', W * 0.5, H * 0.48 + 4);
+
+      // Orbiting security nodes
+      nodes.forEach(function(n, idx){
+        var ang = n.a + tick * 0.0022;
+        var nx = Math.cos(ang) * n.r;
+        var ny = Math.sin(ang) * n.r * n.inc;
+        var nz = Math.sin(ang) * n.r * Math.cos(n.inc);
+        var rp = rot(nx, ny, nz);
+        var sp = proj(rp, scale, 6.2);
+        var front = rp[2] < 0;
+        var alpha = front ? 1 : 0.45;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        // tether
+        var pCore = proj(rot(nx*0.48, ny*0.48, nz*0.48), scale, 6.2);
+        ctx.strokeStyle = dark ? 'rgba(96,165,250,0.25)' : 'rgba(11,87,208,0.18)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(pCore[0], pCore[1]); ctx.lineTo(sp[0], sp[1]); ctx.stroke();
+        // node badge
+        ctx.fillStyle = dark ? '#0f182c' : '#ffffff';
+        ctx.strokeStyle = (fmode === 'docker' && idx === 1) ? '#059669' : '#0b57d0';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.roundRect(sp[0] - 32, sp[1] - 11, 64, 22, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = dark ? '#e2e8f0' : '#0f172a';
+        ctx.font = '600 9.5px "JetBrains Mono", monospace';
+        ctx.fillText(n.label, sp[0], sp[1] + 3.5);
+        ctx.restore();
+      });
+
+      // Spawn & animate incoming packets
+      if (!paused) {
+        var spawnChance = fmode === 'ddos' ? 0.55 : (fmode === 'docker' ? 0.25 : 0.18);
+        if (Math.random() < spawnChance && packets.length < 48) spawnPacket();
+        tick++;
+      }
+
+      for (var i = packets.length - 1; i >= 0; i--) {
+        var pk = packets[i];
+        if (!paused) pk.t += pk.speed;
+        var px, py, pz;
+        if (!pk.deflected) {
+          var k = 1 - pk.t;
+          px = pk.sx * k; py = pk.sy * k; pz = pk.sz * k;
+          var dist = Math.hypot(px, py, pz);
+          if (pk.hostile && dist <= shR + 0.05) {
+            pk.deflected = true;
+            pk.dx = px * 0.08 + (Math.random() - 0.5) * 0.04;
+            pk.dy = py * 0.08 + (Math.random() - 0.5) * 0.04;
+            pk.dz = pz * 0.08;
+            pk.x = px; pk.y = py; pk.z = pz; pk.life = 1;
+            ripples.push({ x: px, y: py, z: pz, r: 4, life: 1 });
+          } else if (!pk.hostile && dist <= coreR * 0.85) {
+            packets.splice(i, 1);
+            continue;
+          }
+        } else {
+          if (!paused) { pk.x += pk.dx; pk.y += pk.dy; pk.z += pk.dz; pk.life -= 0.05; }
+          px = pk.x; py = pk.y; pz = pk.z;
+          if (pk.life <= 0) { packets.splice(i, 1); continue; }
+        }
+        var spk = proj(rot(px, py, pz), scale, 6.2);
+        var col = pk.hostile ? (dark ? '#fb7185' : '#e11d48') : (fmode === 'docker' ? (dark ? '#34d399' : '#059669') : (dark ? '#60a5fa' : '#0b57d0'));
+        ctx.save();
+        ctx.globalAlpha = pk.deflected ? Math.max(0, pk.life) : 0.95;
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.arc(spk[0], spk[1], pk.hostile ? 3.2 : 2.8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      for (var j = ripples.length - 1; j >= 0; j--) {
+        var rp = ripples[j];
+        if (!paused) { rp.r += 1.4; rp.life -= 0.055; }
+        if (rp.life <= 0) { ripples.splice(j, 1); continue; }
+        var srp = proj(rot(rp.x, rp.y, rp.z), scale, 6.2);
+        ctx.save();
+        ctx.globalAlpha = rp.life * 0.85;
+        ctx.strokeStyle = dark ? '#fb7185' : '#e11d48';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(srp[0], srp[1], rp.r, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+
+      if (!paused && tick % 25 === 0) {
+        var targetBlk = fmode === 'ddos' ? 1480 + Math.floor(Math.random() * 240) : (fmode === 'docker' ? 6 + Math.floor(Math.random() * 5) : 14 + Math.floor(Math.random() * 9));
+        var targetAll = fmode === 'docker' ? 620 + Math.floor(Math.random() * 80) : (fmode === 'ddos' ? 110 + Math.floor(Math.random() * 30) : 135 + Math.floor(Math.random() * 25));
+        blkCount = targetBlk; allCount = targetAll;
+        var hb = document.getElementById('hudBlk'), ha = document.getElementById('hudAll');
+        if (hb) hb.textContent = String(blkCount);
+        if (ha) ha.textContent = String(allCount);
+      }
+
+      _fRAF = requestAnimationFrame(frame);
+    }
+
+    var onDown = function(e){
+      dragging = true;
+      var pt = e.touches ? e.touches[0] : e;
+      lx = pt.clientX; ly = pt.clientY;
+    };
+    var onMove = function(e){
+      if (!dragging) return;
+      var pt = e.touches ? e.touches[0] : e;
+      var dx = pt.clientX - lx, dy = pt.clientY - ly;
+      lx = pt.clientX; ly = pt.clientY;
+      yaw += dx * 0.008;
+      pitch = Math.max(-1.05, Math.min(1.05, pitch + dy * 0.007));
+      vyaw = dx * 0.0012;
+      vpitch = dy * 0.0008;
+    };
+    var onUp = function(){ dragging = false; };
+    stage.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('resize', resize);
+
+    var modeBtns = document.querySelectorAll('[data-fmode]');
+    for (var mi = 0; mi < modeBtns.length; mi++) {
+      modeBtns[mi].onclick = function(){
+        fmode = this.dataset.fmode;
+        for (var k = 0; k < modeBtns.length; k++) modeBtns[k].classList.toggle('active', modeBtns[k] === this);
+      };
+    }
+    var pauseBtn = document.getElementById('fPauseBtn');
+    if (pauseBtn) {
+      pauseBtn.onclick = function(){
+        paused = !paused;
+        this.textContent = paused ? (lang === 'tr' ? 'Devam Et' : 'Resume') : (lang === 'tr' ? 'Duraklat' : 'Pause');
+        this.classList.toggle('active', paused);
+      };
+    }
+
+    _fStop = function(){
+      if (_fRAF) cancelAnimationFrame(_fRAF);
+      stage.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('resize', resize);
+    };
+    _fRAF = requestAnimationFrame(frame);
+  }
+
   function render() {
     var rawHash = location.hash || '#/';
     var page = rawHash.replace(/^#\/?/, '') || 'home';
@@ -949,7 +1328,9 @@ footer{background:#0b1221;color:#94a3b8;padding:56px 0 36px;border-top:1px solid
     var app = document.getElementById('app');
     if (page === 'home') {
       app.innerHTML = renderHome();
+      initFortress3D();
     } else {
+      if (_fStop) { _fStop(); _fStop = null; }
       var hadSearchFocus = document.activeElement && document.activeElement.id === 'wikiSearch';
       app.innerHTML = renderDocs(page);
       fillAssets();
