@@ -29,17 +29,20 @@ import (
 	winfw "github.com/snowsoft/trustwall/internal/firewall/windows"
 	"github.com/snowsoft/trustwall/internal/inventory"
 	"github.com/snowsoft/trustwall/internal/ipc"
+	"github.com/snowsoft/trustwall/internal/malware"
 	"github.com/snowsoft/trustwall/internal/osdetect"
 	"github.com/snowsoft/trustwall/internal/policy"
+	"github.com/snowsoft/trustwall/internal/reputation"
 	"github.com/snowsoft/trustwall/internal/store"
 	"github.com/snowsoft/trustwall/internal/tui"
 	"github.com/snowsoft/trustwall/internal/ui"
 	"github.com/snowsoft/trustwall/internal/updater"
+	"github.com/snowsoft/trustwall/internal/waap"
 	"github.com/snowsoft/trustwall/internal/whitelist"
 	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
-const Version = "0.5.0"
+const Version = "0.6.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -73,6 +76,12 @@ func main() {
 		err = cmdInventory(os.Args[2:])
 	case "advisory":
 		err = cmdAdvisory(os.Args[2:])
+	case "waap":
+		err = cmdWAAP(os.Args[2:])
+	case "malware":
+		err = cmdMalware(os.Args[2:])
+	case "rbl":
+		err = cmdRBL(os.Args[2:])
 	case "status":
 		err = cmdStatus(os.Args[2:])
 	case "top":
@@ -99,7 +108,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|inventory|advisory|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
+	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|inventory|advisory|waap|malware|rbl|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -1028,4 +1037,108 @@ func cmdUI(args []string) error {
 	}
 	fmt.Printf("TrustWall Web Panel listening on http://%s (loopback-locked by default)\n", *listen)
 	return httpSrv.ListenAndServe()
+}
+
+func cmdWAAP(args []string) error {
+	if len(args) < 1 || args[0] != "analyze" {
+		return fmt.Errorf("usage: nlkfw waap analyze --log <access.log> [--bola-threshold 5] [--json]")
+	}
+	fs := flag.NewFlagSet("waap analyze", flag.ContinueOnError)
+	logPath := fs.String("log", "", "HTTP access log path")
+	bola := fs.Int("bola-threshold", 5, "distinct object IDs per IP+route to flag BOLA")
+	asJSON := fs.Bool("json", false, "output JSON report")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *logPath == "" {
+		return fmt.Errorf("--log is required")
+	}
+	rep, err := waap.AnalyzeLogFile(*logPath, *bola)
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		return printOut(rep, true)
+	}
+	fmt.Printf("WAAP Analysis: lines=%d api_routes=%d bola_findings=%d\n", rep.LinesRead, len(rep.APIEndpoints), len(rep.BOLAFindings))
+	for _, ep := range rep.APIEndpoints {
+		flagStr := ""
+		if ep.ShadowRisk {
+			flagStr = " [SHADOW_RISK]"
+		}
+		fmt.Printf("  - %-28s hits=%-5d 4xx=%-4d ips=%-4d ids=%-4d%s\n", ep.Route, ep.Hits, ep.Err4xx, ep.UniqueIPs, ep.UniqueIDs, flagStr)
+	}
+	for _, bf := range rep.BOLAFindings {
+		fmt.Printf("  [BOLA] %s on %s (%d distinct IDs, %d 4xx)\n", bf.IP, bf.Route, bf.DistinctIDs, bf.Err4xx)
+	}
+	return nil
+}
+
+func cmdMalware(args []string) error {
+	if len(args) < 1 || args[0] != "scan" {
+		return fmt.Errorf("usage: nlkfw malware scan --dir <path> [--max-files 50000] [--json]")
+	}
+	fs := flag.NewFlagSet("malware scan", flag.ContinueOnError)
+	dir := fs.String("dir", "", "web root directory to scan (read-only)")
+	maxFiles := fs.Int("max-files", 50000, "maximum script files to scan")
+	asJSON := fs.Bool("json", false, "output JSON report")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *dir == "" {
+		return fmt.Errorf("--dir is required")
+	}
+	rep, err := malware.ScanDir(*dir, *maxFiles)
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		return printOut(rep, true)
+	}
+	fmt.Printf("Malware Scan (read-only): dir=%s files=%d findings=%d\n", rep.RootDir, rep.FilesScanned, len(rep.Findings))
+	for _, f := range rep.Findings {
+		tenant := ""
+		if f.Tenant != "" {
+			tenant = " tenant=" + f.Tenant
+		}
+		fmt.Printf("  [%s] %s (%s)%s\n", f.Severity, f.Path, f.RuleID, tenant)
+		fmt.Printf("      sha256=%s\n", f.SHA256)
+	}
+	return nil
+}
+
+func cmdRBL(args []string) error {
+	if len(args) < 1 || args[0] != "check" {
+		return fmt.Errorf("usage: nlkfw rbl check --ip <public-ipv4> [--json]")
+	}
+	fs := flag.NewFlagSet("rbl check", flag.ContinueOnError)
+	ipStr := fs.String("ip", "", "public IPv4 address to check against DNSBL zones")
+	asJSON := fs.Bool("json", false, "output JSON report")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	addr, err := netip.ParseAddr(*ipStr)
+	if err != nil {
+		return fmt.Errorf("invalid --ip %q", *ipStr)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	rep, err := reputation.CheckIPv4(ctx, addr, nil, nil)
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		return printOut(rep, true)
+	}
+	fmt.Printf("RBL Reputation Check: %s (listed=%v)\n", rep.IP, rep.Listed)
+	for _, z := range rep.Zones {
+		st := "clean"
+		if z.Listed {
+			st = fmt.Sprintf("LISTED %v", z.Codes)
+		} else if z.Error != "" {
+			st = "error: " + z.Error
+		}
+		fmt.Printf("  - %-26s %s\n", z.Zone, st)
+	}
+	return nil
 }

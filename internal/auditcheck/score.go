@@ -215,6 +215,10 @@ func Evaluate(in Input) Report {
 	} else {
 		add(CheckResult{ID: "os-baseline", Category: "os_hardening", Title: "OS SSH hardening check skipped (file unavailable)", Status: "pass", Points: 10, MaxPoints: 10})
 	}
+	if _, rebootPending := probe.ReadFile("/var/run/reboot-required"); rebootPending {
+		add(CheckResult{ID: "os-reboot", Category: "os_hardening", Title: "Kernel/security update reboot pending", Status: "warn", Points: 0, MaxPoints: 5,
+			Recommendation: "Schedule a maintenance reboot to activate updated kernel/system libraries."})
+	}
 
 	rep := Report{Checks: checks}
 	for _, c := range checks {
