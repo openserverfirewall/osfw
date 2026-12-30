@@ -1,0 +1,16 @@
+{
+  "id": "trustwall",
+  "name": "TrustWall Security",
+  "version": "0.5.0",
+  "author": "TrustWall Project",
+  "license": "Apache-2.0",
+  "api_version": "v1",
+  "socket": "/var/run/nlkfw/admin.sock",
+  "ui_theme": {
+    "dark_bg": "#0b1017",
+    "emerald": "#10b981",
+    "amber": "#f59e0b",
+    "red": "#ef4444"
+  },
+  "capabilities": ["status", "score", "explain_ip", "ban", "unban", "advisories", "confirm_policy"]
+}

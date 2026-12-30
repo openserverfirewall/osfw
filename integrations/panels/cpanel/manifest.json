@@ -1,0 +1,11 @@
+{
+  "name": "trustwall",
+  "service": "whostmgr",
+  "user": "root",
+  "url": "/cgi/trustwall/",
+  "acls": ["all"],
+  "displayname": "TrustWall Security",
+  "license": "Apache-2.0",
+  "version": "0.5.0",
+  "ipc_socket": "/var/run/nlkfw/admin.sock"
+}

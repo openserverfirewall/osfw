@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"os/signal"
@@ -19,7 +20,9 @@ import (
 
 	"github.com/snowsoft/trustwall/internal/advisory"
 	"github.com/snowsoft/trustwall/internal/audit"
+	"github.com/snowsoft/trustwall/internal/auditcheck"
 	"github.com/snowsoft/trustwall/internal/core"
+	"github.com/snowsoft/trustwall/internal/correlate"
 	"github.com/snowsoft/trustwall/internal/docker"
 	"github.com/snowsoft/trustwall/internal/firewall"
 	linuxfw "github.com/snowsoft/trustwall/internal/firewall/linux"
@@ -29,12 +32,14 @@ import (
 	"github.com/snowsoft/trustwall/internal/osdetect"
 	"github.com/snowsoft/trustwall/internal/policy"
 	"github.com/snowsoft/trustwall/internal/store"
+	"github.com/snowsoft/trustwall/internal/tui"
+	"github.com/snowsoft/trustwall/internal/ui"
 	"github.com/snowsoft/trustwall/internal/updater"
 	"github.com/snowsoft/trustwall/internal/whitelist"
 	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
-const Version = "0.4.0"
+const Version = "0.5.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -70,6 +75,10 @@ func main() {
 		err = cmdAdvisory(os.Args[2:])
 	case "status":
 		err = cmdStatus(os.Args[2:])
+	case "top":
+		err = cmdTop(os.Args[2:])
+	case "ui":
+		err = cmdUI(os.Args[2:])
 	case "ban":
 		err = cmdBan(os.Args[2:])
 	case "unban":
@@ -90,7 +99,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|inventory|advisory|status|ban|unban|explain-ip|replay|render-nft|config|import|audit|update|daemon|confirm|recover|csf> [args]")
+	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|inventory|advisory|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -196,8 +205,14 @@ func cmdImport(args []string) error {
 }
 
 func cmdAudit(args []string) error {
-	if len(args) < 1 || args[0] != "verify" {
-		return fmt.Errorf("usage: nlkfw audit verify --file <audit.jsonl>")
+	if len(args) < 1 {
+		return fmt.Errorf("usage: nlkfw audit <verify|check> [args]")
+	}
+	if args[0] == "check" {
+		return cmdAuditCheck(args[1:])
+	}
+	if args[0] != "verify" {
+		return fmt.Errorf("usage: nlkfw audit <verify|check> [args]")
 	}
 	fs := flag.NewFlagSet("audit verify", flag.ContinueOnError)
 	file := fs.String("file", "", "audit JSONL file path")
@@ -209,6 +224,49 @@ func cmdAudit(args []string) error {
 		return err
 	}
 	fmt.Printf("audit log OK: %d verified entries\n", n)
+	return nil
+}
+
+func cmdAuditCheck(args []string) error {
+	fs := flag.NewFlagSet("audit check", flag.ContinueOnError)
+	cfgPath := fs.String("config", "", "optional YAML policy file")
+	csfDir := fs.String("csf-dir", "/etc/csf", "CSF directory to check csget auto-updater")
+	asJSON := fs.Bool("json", false, "output JSON report")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	pol := policy.DefaultPolicy()
+	if *cfgPath != "" {
+		eff, err := policy.Load(*cfgPath)
+		if err != nil {
+			return err
+		}
+		pol = eff.Policy
+	}
+	host := osdetect.DetectHost(nil)
+	dInfo := docker.Detect(nil)
+	items := inventory.Scan(nil)
+	adv := advisory.NewEngine()
+	findings := adv.EvaluateInventoryForOS(items, host.OS.Family)
+	csgetActive, _ := linuxfw.CheckCsgetStatus(*csfDir)
+	rep := auditcheck.Evaluate(auditcheck.Input{
+		Policy:      pol,
+		Docker:      dInfo,
+		Findings:    findings,
+		CsgetActive: csgetActive,
+		OSFamily:    host.OS.Family,
+	})
+	if *asJSON {
+		return printOut(rep, true)
+	}
+	fmt.Printf("Security Posture Score: %s (%d/100)  [pass=%d warn=%d fail=%d]\n",
+		rep.Grade, rep.Percent, rep.Passed, rep.Warnings, rep.Failed)
+	for _, c := range rep.Checks {
+		fmt.Printf("  [%-4s] %2d/%-2d  %s\n", c.Status, c.Points, c.MaxPoints, c.Title)
+		if c.Recommendation != "" {
+			fmt.Printf("         -> %s\n", c.Recommendation)
+		}
+	}
 	return nil
 }
 
@@ -830,4 +888,144 @@ func cmdRenderNft(args []string) error {
 	}
 	fmt.Print(out)
 	return nil
+}
+
+type unixIPCProxy struct {
+	sockPath string
+	pol      policy.Policy
+}
+
+func (p unixIPCProxy) Handle(_ context.Context, req ipc.Request) ipc.Response {
+	resp, err := sendUnixIPC(p.sockPath, req)
+	if err == nil {
+		return resp
+	}
+	if req.Op == "status" {
+		host := osdetect.DetectHost(nil)
+		dk := docker.Detect(nil)
+		items := inventory.Scan(nil)
+		finds := advisory.NewEngine().EvaluateInventoryForOS(items, host.OS.Family)
+		return ipc.Response{ID: req.ID, OK: true, Data: map[string]any{
+			"mode":         p.pol.Mode,
+			"dry_run":      p.pol.DryRun,
+			"ring_len":     0,
+			"ring_dropped": 0,
+			"tracked_ips":  0,
+			"rejected":     0,
+			"docker":       dk,
+			"inventory":    items,
+			"advisories":   finds,
+		}}
+	}
+	return ipc.Response{ID: req.ID, OK: false, Error: "daemon unreachable at " + p.sockPath + ": " + err.Error()}
+}
+
+func cmdTop(args []string) error {
+	fs := flag.NewFlagSet("top", flag.ContinueOnError)
+	sockPath := fs.String("socket", "/var/run/nlkfw/admin.sock", "Unix IPC socket path")
+	cfgPath := fs.String("config", "", "optional YAML policy file")
+	interval := fs.Duration("interval", 2*time.Second, "refresh interval")
+	once := fs.Bool("once", false, "print one frame and exit")
+	noColor := fs.Bool("no-color", false, "disable ANSI colors")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	pol := policy.DefaultPolicy()
+	if *cfgPath != "" {
+		eff, err := policy.Load(*cfgPath)
+		if err != nil {
+			return err
+		}
+		pol = eff.Policy
+	}
+	proxy := unixIPCProxy{sockPath: *sockPath, pol: pol}
+	host := osdetect.DetectHost(nil)
+
+	renderOnce := func() {
+		resp := proxy.Handle(context.Background(), ipc.Request{ID: "top", Op: "status"})
+		snap := tui.Snapshot{Version: Version, Mode: pol.Mode, DryRun: pol.DryRun, UpdatedAt: time.Now().UTC()}
+		if resp.OK {
+			if raw, err := json.Marshal(resp.Data); err == nil {
+				var st struct {
+					Mode        string                `json:"mode"`
+					DryRun      bool                  `json:"dry_run"`
+					RingLen     int                   `json:"ring_len"`
+					RingDropped uint64                `json:"ring_dropped"`
+					TrackedIPs  int                   `json:"tracked_ips"`
+					Rejected    uint64                `json:"rejected"`
+					TopThreats  []correlate.IPSummary `json:"top_threats"`
+					Docker      docker.Info           `json:"docker"`
+					Advisories  []advisory.Finding    `json:"advisories"`
+					Pending     *store.PendingConfirm `json:"pending"`
+				}
+				if json.Unmarshal(raw, &st) == nil {
+					snap.Mode = st.Mode
+					snap.DryRun = st.DryRun
+					snap.RingLen = st.RingLen
+					snap.RingDropped = st.RingDropped
+					snap.TrackedIPs = st.TrackedIPs
+					snap.Rejected = st.Rejected
+					snap.TopThreats = st.TopThreats
+					snap.Docker = st.Docker
+					snap.Advisories = st.Advisories
+					if st.Pending != nil {
+						snap.PendingID = st.Pending.ID
+					}
+				}
+			}
+		}
+		sc := auditcheck.Evaluate(auditcheck.Input{Policy: pol, Docker: snap.Docker, Findings: snap.Advisories, OSFamily: host.OS.Family})
+		snap.Score = &sc
+		fmt.Print(tui.RenderFrame(snap, !*once, !*noColor))
+	}
+
+	if *once {
+		renderOnce()
+		return nil
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	tick := time.NewTicker(*interval)
+	defer tick.Stop()
+	renderOnce()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tick.C:
+			renderOnce()
+		}
+	}
+}
+
+func cmdUI(args []string) error {
+	fs := flag.NewFlagSet("ui", flag.ContinueOnError)
+	listen := fs.String("listen", "127.0.0.1:9444", "listen address (defaults strictly to loopback)")
+	sockPath := fs.String("socket", "/var/run/nlkfw/admin.sock", "Unix IPC socket path")
+	cfgPath := fs.String("config", "", "optional YAML policy file")
+	tokHash := fs.String("token-sha256", "", "optional SHA-256 hex Bearer/cookie auth token")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	pol := policy.DefaultPolicy()
+	if *cfgPath != "" {
+		eff, err := policy.Load(*cfgPath)
+		if err != nil {
+			return err
+		}
+		pol = eff.Policy
+	}
+	host := osdetect.DetectHost(nil)
+	srv := ui.NewServer(ui.Config{
+		TokenSHA256: *tokHash,
+		Policy:      pol,
+		OSFamily:    host.OS.Family,
+	}, unixIPCProxy{sockPath: *sockPath, pol: pol})
+	httpSrv := &http.Server{
+		Addr:              *listen,
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	fmt.Printf("TrustWall Web Panel listening on http://%s (loopback-locked by default)\n", *listen)
+	return httpSrv.ListenAndServe()
 }

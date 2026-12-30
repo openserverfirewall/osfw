@@ -1,0 +1,9 @@
+{
+  "id": "trustwall",
+  "name": "TrustWall Security",
+  "version": "0.5.0",
+  "license": "Apache-2.0",
+  "api_url": "https://127.0.0.1:9443",
+  "auth": "bearer-sha256",
+  "allowed_ips": ["127.0.0.1/32"]
+}

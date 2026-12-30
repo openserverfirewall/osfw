@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="tr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrustWall Security Panel</title>
+<style>
+:root{--bg:#0b1017;--card:#131a24;--border:#243041;--text:#e6edf5;--muted:#8b9bb0;--ok:#10b981;--warn:#f59e0b;--bad:#ef4444;--accent:#38bdf8;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+[data-theme="light"]{--bg:#f4f7fb;--card:#ffffff;--border:#d4dce6;--text:#111827;--muted:#526071;--ok:#059669;--warn:#d97706;--bad:#dc2626;--accent:#0284c7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.45}
+header{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--border);padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.brand{font-weight:700;font-size:1.05rem;display:flex;align-items:center;gap:8px}
+.pill{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:.75rem;font-weight:600;border:1px solid transparent;font-family:var(--mono)}
+.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,input,select{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 11px;font:inherit;font-size:.86rem}
+button{cursor:pointer;font-weight:600}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.danger{background:var(--bad);color:#fff;border-color:var(--bad)}
+main{max-width:1180px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.banner{padding:12px 14px;border-radius:10px;border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px}
+.card h2{margin:0 0 10px;font-size:.95rem;display:flex;justify-content:space-between;align-items:center}
+.kpi{font-size:1.55rem;font-weight:700;font-family:var(--mono)}
+.lbl{font-size:.78rem;color:var(--muted)}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.84rem}
+th,td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:.75rem;text-transform:uppercase}
+.mono{font-family:var(--mono)}
+.form-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.form-row input{flex:1;min-width:140px}
+.item{border:1px solid var(--border);border-radius:9px;padding:9px 11px;margin-bottom:8px}
+code.cmd{display:block;margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--border);font-family:var(--mono);font-size:.77rem;word-break:break-all}
+.muted{color:var(--muted);font-size:.83rem}
+.hidden{display:none!important}
+@media(max-width:600px){header{padding:10px 12px}main{padding:12px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span>TrustWall</span>
+    <span id="modePill" class="pill warn">YUKLENIYOR</span>
+    <span id="scorePill" class="pill ok">SCORE -</span>
+  </div>
+  <div class="actions">
+    <button id="refreshBtn">Yenile</button>
+    <button id="themeBtn">Tema</button>
+  </div>
+</header>
+
+<main>
+  <div id="deadmanBanner" class="banner hidden">
+    <div><strong>Dead-man's switch aktif:</strong> Politika degisikligi onay bekliyor (<span id="pendingId" class="mono"></span>).</div>
+    <button id="confirmBtn" class="primary">Baglantim Calisiyor, Onayla</button>
+  </div>
+
+  <section class="grid">
+    <div class="card"><div class="lbl">Guvenlik Puani</div><div id="kpiScore" class="kpi">-</div><div id="kpiGrade" class="muted">-</div></div>
+    <div class="card"><div class="lbl">Izlenen IP</div><div id="kpiTracked" class="kpi">0</div><div class="muted">korelasyon aktif</div></div>
+    <div class="card"><div class="lbl">Ring / Dusurulen</div><div id="kpiRing" class="kpi">0 / 0</div><div class="muted">olay tamponu</div></div>
+    <div class="card"><div class="lbl">Reddedilen Ban</div><div id="kpiRej" class="kpi">0</div><div class="muted">WhitelistGuard</div></div>
+    <div class="card"><div class="lbl">Docker Kopruleri</div><div id="kpiDocker" class="kpi">0</div><div id="kpiSubnets" class="muted">-</div></div>
+  </section>
+
+  <section class="two">
+    <div class="card">
+      <h2>Hizli Ban / Unban</h2>
+      <div class="form-row">
+        <input id="banTarget" class="mono" placeholder="203.0.113.10 veya /24">
+        <select id="banDir"><option value="both">both</option><option value="in">in</option></select>
+        <input id="banTTL" class="mono" value="1h" style="max-width:90px">
+      </div>
+      <div class="form-row">
+        <input id="banReason" placeholder="Aciklama (opsiyonel)">
+        <button id="banBtn" class="danger">Banla</button>
+        <button id="unbanBtn">Ban Kaldir</button>
+      </div>
+      <div id="opMsg" class="muted"></div>
+    </div>
+
+    <div class="card">
+      <h2>Explain IP</h2>
+      <div class="form-row">
+        <input id="explainInput" class="mono" placeholder="IP adresi sorgula...">
+        <button id="explainBtn" class="primary">Sorgula</button>
+      </div>
+      <pre id="explainOut" class="mono muted" style="margin:0;white-space:pre-wrap;font-size:.78rem"></pre>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>En Riskli IP'ler <span class="muted">canli siralama</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>IP</th><th>Skor</th><th>Katman</th><th>Recid</th><th>Aksiyon</th><th>Islem</th></tr></thead>
+        <tbody id="threatsBody"><tr><td colspan="6" class="muted">Veri bekleniyor...</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="two">
+    <div class="card">
+      <h2>CVE &amp; EoL Guncelleme Uyarilari</h2>
+      <div id="advList" class="muted">Taranan acik yok.</div>
+    </div>
+    <div class="card">
+      <h2>Guvenlik Onerileri &amp; Kontroller</h2>
+      <div id="checkList" class="muted">Yukleniyor...</div>
+    </div>
+  </section>
+</main>
+
+<script>
+const root=document.documentElement;
+root.dataset.theme=localStorage.getItem('tw_theme')||'dark';
+document.getElementById('themeBtn').onclick=()=>{
+  const next=root.dataset.theme==='dark'?'light':'dark';
+  root.dataset.theme=next;localStorage.setItem('tw_theme',next);
+};
+const el=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const sevClass=s=>s==='critical'||s==='high'||s==='fail'?'bad':s==='medium'||s==='warn'?'warn':'ok';
+
+async function api(path,opts){
+  const r=await fetch(path,opts);
+  const data=await r.json().catch(()=>({ok:false,error:'invalid JSON'}));
+  if(!r.ok)throw new Error(data.error||('HTTP '+r.status));
+  return data;
+}
+
+async function refresh(){
+  try{
+    const [stRes,scRes]=await Promise.all([api('/ui/api/status'),api('/ui/api/score')]);
+    const st=stRes.data||{};
+    const mp=el('modePill');
+    mp.textContent=(st.mode||'-')+(st.dry_run?' DRY-RUN':' ENFORCING');
+    mp.className='pill '+(st.dry_run?'warn':'ok');
+    el('kpiTracked').textContent=st.tracked_ips??0;
+    el('kpiRing').textContent=`${st.ring_len??0} / ${st.ring_dropped??0}`;
+    el('kpiRej').textContent=st.rejected??0;
+    const dk=st.docker||{};
+    el('kpiDocker').textContent=(dk.bridges||[]).length;
+    el('kpiSubnets').textContent=(dk.subnets||[]).join(', ')||'Docker koprusu yok';
+
+    const pend=st.pending;
+    if(pend&&pend.id){
+      el('deadmanBanner').classList.remove('hidden');
+      el('pendingId').textContent=pend.id;
+    }else{
+      el('deadmanBanner').classList.add('hidden');
+    }
+
+    const tb=el('threatsBody');
+    const threats=st.top_threats||[];
+    tb.innerHTML=threats.length?threats.map(t=>`<tr>
+      <td class="mono">${esc(t.ip)}</td>
+      <td class="mono">${Number(t.score||0).toFixed(1)}</td>
+      <td class="mono">${esc((t.layers||[]).join(', '))}</td>
+      <td class="mono">${esc(t.recidivism||0)}</td>
+      <td><span class="pill ${t.last_action==='perm_ban'?'bad':t.last_action==='temp_ban'?'warn':'ok'}">${esc(t.last_action||'none')}</span></td>
+      <td><button onclick="quickExplain('${esc(t.ip)}')">Detay</button></td>
+    </tr>`).join(''):'<tr><td colspan="6" class="muted">Aktif tehdit yok.</td></tr>';
+
+    const advs=st.advisories||[];
+    el('advList').innerHTML=advs.length?advs.map(f=>`<div class="item">
+      <div><span class="pill ${sevClass(f.severity)}">${esc(f.severity)}</span>
+      <strong class="mono"> ${esc(f.component)} ${esc(f.version)}</strong>
+      ${f.fixed_version?`<span class="muted"> -&gt; ${esc(f.fixed_version)}</span>`:''}
+      <span class="pill ${f.confidence==='verify_backport'?'warn':'bad'}" style="float:right">${esc(f.confidence||'affected')}</span></div>
+      <div class="muted" style="margin-top:4px">${esc(f.id)}: ${esc(f.summary)}</div>
+      ${f.upgrade_hint?`<code class="cmd">${esc(f.upgrade_hint)}</code>`:''}
+    </div>`).join(''):'<span class="pill ok">OK</span> Bilinen CVE eslesmesi yok.';
+
+    const sc=scRes.data||{};
+    el('kpiScore').textContent=`${sc.percent??0}/100`;
+    el('kpiGrade').textContent=`Not: ${sc.grade||'-'} (${sc.passed||0} gecti, ${sc.warnings||0} uyari, ${sc.failed||0} hata)`;
+    const sp=el('scorePill');
+    sp.textContent=`SCORE ${sc.grade||'-'} ${sc.percent??0}%`;
+    sp.className='pill '+(sc.percent>=80?'ok':sc.percent>=60?'warn':'bad');
+    el('checkList').innerHTML=(sc.checks||[]).map(c=>`<div class="item">
+      <span class="pill ${sevClass(c.status)}">${esc(c.status)}</span>
+      <strong> ${esc(c.title)}</strong>
+      <span class="mono muted" style="float:right">${c.points}/${c.max_points}</span>
+      ${c.recommendation?`<div class="muted" style="margin-top:4px">${esc(c.recommendation)}</div>`:''}
+    </div>`).join('');
+  }catch(e){
+    el('opMsg').textContent='Hata: '+e.message;
+  }
+}
+
+window.quickExplain=async ip=>{
+  el('explainInput').value=ip;
+  await doExplain();
+};
+async function doExplain(){
+  const ip=el('explainInput').value.trim();
+  if(!ip)return;
+  try{
+    const res=await api('/ui/api/explain?ip='+encodeURIComponent(ip));
+    el('explainOut').textContent=JSON.stringify(res.data,null,2);
+  }catch(e){el('explainOut').textContent='Hata: '+e.message;}
+}
+el('explainBtn').onclick=doExplain;
+el('refreshBtn').onclick=refresh;
+el('banBtn').onclick=async()=>{
+  try{
+    await api('/ui/api/ban',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      target:el('banTarget').value.trim(),direction:el('banDir').value,duration:el('banTTL').value.trim(),reason:el('banReason').value.trim()
+    })});
+    el('opMsg').textContent='Ban uygulandi.';refresh();
+  }catch(e){el('opMsg').textContent='Hata: '+e.message;}
+};
+el('unbanBtn').onclick=async()=>{
+  try{
+    await api('/ui/api/unban?target='+encodeURIComponent(el('banTarget').value.trim()),{method:'POST'});
+    el('opMsg').textContent='Ban kaldirildi.';refresh();
+  }catch(e){el('opMsg').textContent='Hata: '+e.message;}
+};
+el('confirmBtn').onclick=async()=>{
+  try{
+    await api('/ui/api/confirm?id='+encodeURIComponent(el('pendingId').textContent),{method:'POST'});
+    refresh();
+  }catch(e){el('opMsg').textContent='Hata: '+e.message;}
+};
+refresh();
+setInterval(refresh,5000);
+</script>
+</body>
+</html>
