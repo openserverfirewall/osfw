@@ -5,90 +5,141 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Open Server Firewall (OSFW) — Zero-Trust Cross-Platform Firewall &amp; WAAP</title>
 <meta name="description" content="Apache-2.0, zero-dependency Go firewall & IPS for Linux and Windows Server. Docker/K8s-safe nftables, Fail2Ban jails, ModSecurity/CRS, self-hosted WAAP, CVE tracking & M-of-N Ed25519 updates.">
+<link rel="icon" type="image/svg+xml" href="/osfw-logo.svg">
 <style>
 :root{
-  --nav:rgba(10,15,24,.88);--bg:#070b12;--card:#0e1522;--card2:#121b2b;--border:#1f2c42;
-  --text:#eef2f7;--muted:#8b9bb4;--teal:#14b8a6;--teal-soft:rgba(20,184,166,.13);
-  --sky:#38bdf8;--sky-soft:rgba(56,189,248,.13);--amber:#fbbf24;--red:#fb7185;
-  --glow:radial-gradient(600px circle at 50% -10%,rgba(20,184,166,.18),transparent 65%);
+  --nav:rgba(8,12,20,.82);--bg:#060a11;--surface:#0c1320;--surface2:#111a2b;--border:#1e2b42;--border2:#2a3a57;
+  --text:#f1f5f9;--muted:#94a3b8;--dim:#64748b;
+  --teal:#14b8a6;--teal2:#2dd4bf;--teal-soft:rgba(20,184,166,.12);
+  --sky:#38bdf8;--sky-soft:rgba(56,189,248,.12);
+  --amber:#fbbf24;--emerald:#10b981;
+  --hero-glow:radial-gradient(820px 380px at 50% -10%,rgba(20,184,166,.20),transparent 68%),radial-gradient(500px 260px at 80% 10%,rgba(56,189,248,.12),transparent 70%);
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif;
 }
 [data-theme="light"]{
-  --nav:rgba(255,255,255,.92);--bg:#f5f7fb;--card:#ffffff;--card2:#f8fafc;--border:#e2e8f0;
-  --text:#0f172a;--muted:#64748b;--teal:#0d9488;--teal-soft:#ccfbf1;
-  --sky:#0284c7;--sky-soft:#e0f2fe;--amber:#d97706;--red:#e11d48;
-  --glow:radial-gradient(600px circle at 50% -10%,rgba(13,148,136,.12),transparent 65%);
+  --nav:rgba(255,255,255,.88);--bg:#f6f8fc;--surface:#ffffff;--surface2:#f1f5f9;--border:#e2e8f0;--border2:#cbd5e1;
+  --text:#0f172a;--muted:#475569;--dim:#64748b;
+  --teal:#0d9488;--teal2:#0f766e;--teal-soft:#ccfbf1;
+  --sky:#0284c7;--sky-soft:#e0f2fe;
+  --amber:#d97706;--emerald:#059669;
+  --hero-glow:radial-gradient(820px 380px at 50% -10%,rgba(13,148,136,.12),transparent 68%);
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);background-image:var(--glow);background-repeat:no-repeat;color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
-header{position:sticky;top:0;z-index:30;backdrop-filter:blur(12px);background:var(--nav);border-bottom:1px solid var(--border);padding:0 22px;min-height:62px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--text);font-weight:800;font-size:1.05rem;letter-spacing:-.02em}
-.ver{font-family:var(--mono);font-size:.7rem;font-weight:700;color:var(--teal);background:var(--teal-soft);padding:2px 7px;border-radius:6px}
-nav{display:flex;gap:4px;flex-wrap:wrap}
-nav a{color:var(--muted);text-decoration:none;font-size:.86rem;font-weight:600;padding:7px 11px;border-radius:8px;transition:.15s}
-nav a:hover,nav a.active{color:var(--text);background:var(--card2)}
-.tools{display:flex;gap:8px;align-items:center}
-.btn-sm{background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 11px;font-size:.8rem;font-weight:600;cursor:pointer;text-decoration:none}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);background-image:var(--hero-glow);background-repeat:no-repeat;color:var(--text);font-family:var(--sans);line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+
+/* Navbar */
+header{position:sticky;top:0;z-index:40;backdrop-filter:blur(14px);background:var(--nav);border-bottom:1px solid var(--border);height:64px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:800;font-size:1.02rem;letter-spacing:-.02em;white-space:nowrap}
+.ver{font-family:var(--mono);font-size:.68rem;font-weight:700;color:var(--teal2);background:var(--teal-soft);border:1px solid rgba(20,184,166,.25);padding:2px 7px;border-radius:999px}
+nav{display:flex;gap:4px;align-items:center;overflow-x:auto}
+nav a{color:var(--muted);text-decoration:none;font-size:.86rem;font-weight:600;padding:7px 12px;border-radius:8px;white-space:nowrap;transition:background .15s,color .15s}
+nav a:hover{color:var(--text);background:var(--surface2)}
+nav a.active{color:var(--teal2);background:var(--teal-soft)}
+.tools{display:flex;gap:8px;align-items:center;flex-shrink:0}
+.btn-sm{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 11px;font-size:.8rem;font-weight:600;cursor:pointer;text-decoration:none;transition:.15s}
 .btn-sm:hover{border-color:var(--teal)}
 .btn-sm.cta{background:var(--teal);border-color:var(--teal);color:#fff}
-.layout{max-width:1220px;margin:0 auto;padding:28px 20px 64px;display:grid;grid-template-columns:250px 1fr;gap:24px}
-.layout.home{grid-template-columns:1fr}
-aside{position:sticky;top:84px;align-self:start;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px}
-aside input{width:100%;padding:8px 11px;border:1px solid var(--border);border-radius:8px;background:var(--card2);color:var(--text);font:inherit;font-size:.84rem;margin-bottom:10px;outline:none}
-aside a{display:block;padding:7px 10px;border-radius:8px;color:var(--muted);text-decoration:none;font-size:.86rem;font-weight:500}
-aside a:hover,aside a.active{background:var(--teal-soft);color:var(--teal);font-weight:700}
-/* Hero (qorkv-style crisp technical centerpiece) */
-.hero{text-align:center;padding:48px 18px 34px;max-width:900px;margin:0 auto}
-.pill-row{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:20px}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:.75rem;font-weight:700;font-family:var(--mono);background:var(--teal-soft);color:var(--teal);border:1px solid rgba(20,184,166,.22)}
-.pill.sky{background:var(--sky-soft);color:var(--sky);border-color:rgba(56,189,248,.22)}
-.hero h1{margin:0 0 16px;font-size:clamp(2.1rem,5vw,3.45rem);line-height:1.08;letter-spacing:-.04em;font-weight:800}
-.grad{background:linear-gradient(90deg,var(--teal),var(--sky));-webkit-background-clip:text;background-clip:text;color:transparent}
-.hero p{margin:0 auto 28px;max-width:680px;color:var(--muted);font-size:1.08rem}
+.btn-sm.cta:hover{filter:brightness(1.08)}
+
+/* Containers */
+.layout{max-width:1180px;margin:0 auto;padding:28px 24px 72px;display:grid;grid-template-columns:252px 1fr;gap:28px}
+.layout.home{grid-template-columns:1fr;padding-top:24px}
+aside{position:sticky;top:86px;align-self:start;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px}
+aside input{width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface2);color:var(--text);font:inherit;font-size:.84rem;margin-bottom:12px;outline:none}
+aside input:focus{border-color:var(--teal)}
+aside a{display:block;padding:8px 11px;border-radius:8px;color:var(--muted);text-decoration:none;font-size:.86rem;font-weight:500;margin-bottom:2px}
+aside a:hover{color:var(--text);background:var(--surface2)}
+aside a.active{background:var(--teal-soft);color:var(--teal2);font-weight:700}
+
+/* Hero */
+.hero{text-align:center;padding:56px 16px 36px;max-width:880px;margin:0 auto}
+.pill-row{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:.73rem;font-weight:700;font-family:var(--mono);background:var(--teal-soft);color:var(--teal2);border:1px solid rgba(20,184,166,.26)}
+.pill.sky{background:var(--sky-soft);color:var(--sky);border-color:rgba(56,189,248,.26)}
+.hero h1{margin:0 0 18px;font-size:clamp(2.2rem,5.2vw,3.65rem);line-height:1.08;letter-spacing:-.04em;font-weight:800}
+.grad{background:linear-gradient(95deg,var(--teal2),var(--sky));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{margin:0 auto 30px;max-width:660px;color:var(--muted);font-size:1.08rem;line-height:1.6}
 .cta-row{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
-.btn{display:inline-flex;align-items:center;gap:7px;padding:11px 20px;border-radius:10px;text-decoration:none;font-weight:700;font-size:.92rem;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer}
-.btn:hover{border-color:var(--teal)}
-.btn.primary{background:var(--teal);border-color:var(--teal);color:#fff}
-/* Metrics Strip */
-.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:30px 0 38px}
-.metric{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:18px 16px;text-align:center}
-.metric .num{font-size:1.65rem;font-weight:800;font-family:var(--mono);color:var(--teal);line-height:1.15}
-.metric .lbl{font-size:.76rem;color:var(--muted);margin-top:5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-/* Sections & Cards */
-.sec-title{font-size:1.35rem;font-weight:800;letter-spacing:-.02em;margin:40px 0 14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
-.sec-sub{font-size:.86rem;font-weight:500;color:var(--muted)}
-.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px}
-.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px}
-.card h3{margin:0 0 7px;font-size:1.02rem;display:flex;align-items:center;gap:8px}
-.card p{margin:0;color:var(--muted);font-size:.88rem}
-.ico{width:28px;height:28px;border-radius:8px;background:var(--teal-soft);color:var(--teal);display:inline-flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:.8rem;font-weight:800}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:700;font-size:.92rem;border:1px solid var(--border2);background:var(--surface);color:var(--text);cursor:pointer;transition:.15s}
+.btn:hover{border-color:var(--teal);transform:translateY(-1px)}
+.btn.primary{background:linear-gradient(135deg,#0d9488,#0284c7);border-color:transparent;color:#fff;box-shadow:0 8px 24px -8px rgba(20,184,166,.45)}
+
+/* Quick Install Bar */
+.install-bar{max-width:620px;margin:28px auto 0;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px 10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.install-bar code{font-family:var(--mono);font-size:.82rem;color:var(--teal2);overflow-x:auto;white-space:nowrap}
+
+/* Metrics */
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:14px;margin:40px 0 48px}
+.metric{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px 16px;text-align:center;transition:border-color .15s}
+.metric:hover{border-color:var(--border2)}
+.metric .num{font-size:1.75rem;font-weight:800;font-family:var(--mono);color:var(--text);letter-spacing:-.03em}
+.metric .num span{color:var(--teal2)}
+.metric .lbl{font-size:.73rem;color:var(--muted);margin-top:6px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+
+/* Section Headers */
+.sec-head{margin:54px 0 18px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sec-head h2{margin:0;font-size:1.5rem;font-weight:800;letter-spacing:-.025em}
+.sec-head p{margin:4px 0 0;color:var(--muted);font-size:.9rem}
+
+/* Architecture Flow */
+.arch{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;overflow-x:auto}
+.arch svg{width:100%;min-width:680px;height:auto;display:block}
+
+/* Feature Cards */
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:22px;transition:border-color .15s,transform .15s}
+.card:hover{border-color:var(--border2);transform:translateY(-2px)}
+.card-ico{width:38px;height:38px;border-radius:10px;background:var(--teal-soft);color:var(--teal2);display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+.card-ico svg{width:20px;height:20px}
+.card h3{margin:0 0 8px;font-size:1.03rem;font-weight:700}
+.card p{margin:0;color:var(--muted);font-size:.88rem;line-height:1.55}
+
 /* Comparison Table */
-.tbl-card{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:.88rem}
-th,td{padding:11px 14px;border-bottom:1px solid var(--border);text-align:left}
-th{background:var(--card2);font-size:.74rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.tbl-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.89rem}
+th,td{padding:13px 16px;border-bottom:1px solid var(--border);text-align:left}
+th{background:var(--surface2);font-size:.73rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
 tr:last-child td{border-bottom:none}
-.yes{color:var(--teal);font-weight:800}
-.part{color:var(--amber);font-weight:700}
-.no{color:var(--muted)}
-/* SDK Tabs */
-.sdk-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-.sdk-tab{padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--card2);color:var(--muted);font-size:.82rem;font-weight:700;cursor:pointer}
-.sdk-tab.active{background:var(--teal-soft);color:var(--teal);border-color:var(--teal)}
-.code-box{position:relative;background:#0a0f18;border:1px solid #1f2c42;border-radius:12px;padding:16px 18px;overflow-x:auto;font-family:var(--mono);font-size:.82rem;color:#e2e8f0;margin:0}
-.copy-btn{position:absolute;top:10px;right:10px;padding:4px 9px;border-radius:6px;background:rgba(255,255,255,.09);color:#e2e8f0;border:1px solid rgba(255,255,255,.14);font-size:.72rem;cursor:pointer;font-weight:600}
-.copy-btn:hover{background:var(--teal);border-color:var(--teal)}
-.doc-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:28px}
-.doc-card h1{margin-top:0;font-size:1.75rem}
-.doc-card h2{margin-top:24px;font-size:1.15rem;border-bottom:1px solid var(--border);padding-bottom:6px}
-.doc-card pre{background:#0a0f18;color:#e2e8f0;padding:14px 16px;border-radius:10px;overflow-x:auto;font-family:var(--mono);font-size:.82rem}
-.doc-card code{font-family:var(--mono);background:var(--card2);padding:1px 5px;border-radius:5px;font-size:.88em}
+.col-osfw{background:rgba(20,184,166,.05);font-weight:700}
+th.col-osfw{background:rgba(20,184,166,.12);color:var(--teal2)}
+.ok{color:var(--emerald);font-weight:800}
+.part{color:var(--amber);font-weight:600}
+.no{color:var(--dim)}
+
+/* Code Window */
+.code-win{background:#090d16;border:1px solid #1f2c42;border-radius:14px;overflow:hidden}
+.win-bar{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #1a2538;background:#0d1320}
+.win-dots{display:flex;gap:6px;align-items:center}
+.win-dots span{width:10px;height:10px;border-radius:50%}
+.sdk-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.sdk-tab{padding:4px 10px;border-radius:6px;border:1px solid transparent;background:transparent;color:#94a3b8;font-size:.78rem;font-weight:600;cursor:pointer}
+.sdk-tab.active{background:rgba(20,184,166,.16);color:#2dd4bf;border-color:rgba(20,184,166,.35)}
+.copy-btn{padding:4px 10px;border-radius:6px;background:rgba(255,255,255,.07);color:#cbd5e1;border:1px solid rgba(255,255,255,.12);font-size:.72rem;font-weight:600;cursor:pointer}
+.copy-btn:hover{background:var(--teal);border-color:var(--teal);color:#fff}
+.code-win pre{margin:0;padding:18px 20px;overflow-x:auto;font-family:var(--mono);font-size:.83rem;color:#e2e8f0;line-height:1.65}
+
+/* Wiki Docs */
+.doc-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:30px 32px}
+.doc-card h1{margin:0 0 12px;font-size:1.85rem;letter-spacing:-.025em}
+.doc-card h2{margin:26px 0 10px;font-size:1.15rem;border-bottom:1px solid var(--border);padding-bottom:6px}
+.doc-card pre{background:#090d16;color:#e2e8f0;padding:15px 17px;border-radius:10px;overflow-x:auto;font-family:var(--mono);font-size:.82rem;border:1px solid #1f2c42}
+.doc-card code{font-family:var(--mono);background:var(--surface2);padding:2px 6px;border-radius:5px;font-size:.86em}
 .doc-card pre code{background:transparent;padding:0}
-footer{text-align:center;color:var(--muted);font-size:.82rem;padding:28px 20px;border-top:1px solid var(--border);margin-top:52px}
+.doc-card ul{padding-left:20px}
+.doc-card li{margin-bottom:6px}
+
+footer{margin-top:64px;border-top:1px solid var(--border);padding:32px 24px;text-align:center;color:var(--muted);font-size:.83rem}
+footer a{color:var(--teal2);text-decoration:none;font-weight:600}
+footer a:hover{text-decoration:underline}
 .hidden{display:none!important}
 @media(max-width:860px){
-  .layout{grid-template-columns:1fr}
+  header{padding:10px 16px;height:auto;flex-wrap:wrap}
+  .layout{grid-template-columns:1fr;padding:18px 16px 52px}
   aside{position:static}
+  .doc-card{padding:22px 18px}
 }
 </style>
 </head>
@@ -102,7 +153,7 @@ footer{text-align:center;color:var(--muted);font-size:.82rem;padding:28px 20px;b
       <circle cx="24" cy="32" r="3.4" fill="#2dd4bf"/>
     </svg>
     <span>Open Server Firewall</span>
-    <span id="liveVer" class="ver">v1.2.1</span>
+    <span id="liveVer" class="ver">v1.2.2</span>
   </a>
   <nav id="topNav">
     <a href="#/" data-p="home">Home</a>
@@ -113,8 +164,8 @@ footer{text-align:center;color:var(--muted);font-size:.82rem;padding:28px 20px;b
     <a href="#/security" data-p="security">Security</a>
   </nav>
   <div class="tools">
-    <button id="langBtn" class="btn-sm">EN</button>
-    <button id="themeBtn" class="btn-sm">Light</button>
+    <button id="langBtn" class="btn-sm" type="button">EN</button>
+    <button id="themeBtn" class="btn-sm" type="button">Light</button>
     <a class="btn-sm cta" href="https://github.com/openserverfirewall/osfw" target="_blank" rel="noopener">GitHub</a>
   </div>
 </header>
@@ -128,141 +179,72 @@ footer{text-align:center;color:var(--muted);font-size:.82rem;padding:28px 20px;b
 </div>
 
 <footer>
-  Open Server Firewall (OSFW) · Apache-2.0 · Zero-Trust Supply Chain ·
-  <a href="https://openserverfirewall.com" style="color:var(--teal);text-decoration:none">openserverfirewall.com</a> ·
-  <a href="https://github.com/openserverfirewall/osfw" style="color:var(--teal);text-decoration:none">github.com/openserverfirewall/osfw</a>
+  <strong>Open Server Firewall (OSFW)</strong> · Apache-2.0 · Zero-Trust Supply Chain · Cloudflare Edge<br>
+  <a href="https://openserverfirewall.com">openserverfirewall.com</a> ·
+  <a href="https://github.com/openserverfirewall/osfw" target="_blank" rel="noopener">github.com/openserverfirewall/osfw</a> ·
+  <a href="#/security">Threat Model</a> ·
+  <a href="#/api">OpenAPI 3.1</a>
 </footer>
 
 <script>
-let lang = localStorage.getItem('osfw_site_lang') || 'tr';
-let theme = localStorage.getItem('osfw_site_theme') || 'dark';
-let activeSDK = 'cli';
-const root = document.documentElement;
-function applyTheme(t){theme=t;root.dataset.theme=t;localStorage.setItem('osfw_site_theme',t);document.getElementById('themeBtn').textContent=t==='dark'?'Light':'Dark';}
+let lang=localStorage.getItem('osfw_site_lang')||'tr';
+let theme=localStorage.getItem('osfw_site_theme')||'dark';
+let activeSDK='cli';
+const root=document.documentElement;
+function applyTheme(t){
+  theme=t;root.dataset.theme=t;localStorage.setItem('osfw_site_theme',t);
+  document.getElementById('themeBtn').textContent=t==='dark'?'☀ Light':'☾ Dark';
+}
 applyTheme(theme);
 document.getElementById('themeBtn').onclick=()=>applyTheme(theme==='dark'?'light':'dark');
 document.getElementById('langBtn').onclick=()=>{lang=lang==='tr'?'en':'tr';localStorage.setItem('osfw_site_lang',lang);render();};
 
-const SDK_SNIPPETS = {
-  cli: `# Discover OS, Docker, firewalls & get 0-100 posture score
-osfw discover
-osfw audit check
-osfw advisory check
-osfw sysctl check --dropin
-osfw self-check --config /etc/nlkfw/nlkfw.yaml
-osfw ui --listen 127.0.0.1:9444`,
-  node: `import { TrustWallClient } from "./trustwall.mjs";
-const osfw = new TrustWallClient({
-  baseUrl: "https://fw.example.com:9443",
-  token: process.env.OSFW_BAN_TOKEN,
-});
-await osfw.ban("203.0.113.5", {
-  duration: "2h",
-  reason: "SaaS credential stuffing",
-  idempotencyKey: reqId,
-});`,
-  php: `<?php
-require 'TrustWallClient.php';
-$osfw = new TrustWallClient('https://fw.example.com:9443', getenv('OSFW_BAN_TOKEN'));
-$osfw->ban('203.0.113.5', '2h', 'both', 'wp-login brute', $requestId);`,
-  python: `from trustwall_api import TrustWallAPIClient
-osfw = TrustWallAPIClient("https://fw.example.com:9443", token=os.environ["OSFW_BAN_TOKEN"])
-osfw.ban_batch([
-    {"target": "203.0.113.5", "duration": "2h", "reason": "api abuse"},
-    {"target": "198.51.100.9", "duration": "1h", "reason": "bola enum"},
-], idempotency_key="worker-batch-42")`,
+const SDK={
+  cli:'# Discover OS, Docker, firewalls & 0-100 posture score\nosfw discover\nosfw audit check\nosfw advisory check\nosfw sysctl check --dropin\nosfw self-check --config /etc/nlkfw/nlkfw.yaml\nosfw ui --listen 127.0.0.1:9444',
+  node:'import { TrustWallClient } from "./trustwall.mjs";\n\nconst osfw = new TrustWallClient({\n  baseUrl: "https://fw.example.com:9443",\n  token: process.env.OSFW_BAN_TOKEN,\n});\n\nawait osfw.ban("203.0.113.5", {\n  duration: "2h",\n  reason: "SaaS credential stuffing",\n  idempotencyKey: requestId,\n});',
+  php:'<?php\nrequire "TrustWallClient.php";\n\n$osfw = new TrustWallClient(\n    "https://fw.example.com:9443",\n    getenv("OSFW_BAN_TOKEN")\n);\n$osfw->ban("203.0.113.5", "2h", "both", "wp-login brute", $requestId);',
+  python:'from trustwall_api import TrustWallAPIClient\n\nosfw = TrustWallAPIClient(\n    "https://fw.example.com:9443",\n    token=os.environ["OSFW_BAN_TOKEN"],\n)\nosfw.ban_batch([\n    {"target": "203.0.113.5", "duration": "2h", "reason": "api abuse"},\n    {"target": "198.51.100.9", "duration": "1h", "reason": "bola enum"},\n], idempotency_key="worker-batch-42")'
 };
 
-const WIKI = [
-  {id:'install', tr:'Kurulum & Başlangıç', en:'Install & Quickstart', body:{
-    tr:`<h1>Kurulum &amp; Hızlı Başlangıç</h1>
-<p><code>CGO_ENABLED=0</code> ile derlenen tek statik Go binary. Sıfır zorunlu çalışma zamanı bağımlılığı; Linux (<code>amd64</code>/<code>arm64</code>) ve Windows Server desteklidir.</p>
-<pre><code>osfw discover
-osfw audit check
-osfw replay --log /var/log/nginx/access.log --service httpd
-osfw top
-osfw ui --listen 127.0.0.1:9444</code></pre>
-<h2>Desteklenen İşletim Sistemleri</h2>
-<table><tr><th>İşletim Sistemi</th><th>Varsayılan Sürücü</th></tr>
-<tr><td>Ubuntu / Debian</td><td>nftables (ufw aktifse block_only uyarısı)</td></tr>
-<tr><td>AlmaLinux / Rocky / CentOS Stream / CloudLinux</td><td>nftables (inet nlkfw)</td></tr>
-<tr><td>CentOS 7 / Legacy (&lt; 5.4)</td><td>iptables legacy + ipset</td></tr>
-<tr><td>Windows Server 2019/2022/2025</td><td>netsh scoped + wevtapi.dll + Named Pipe IPC</td></tr></table>`,
-    en:`<h1>Install &amp; Quickstart</h1>
-<p>Single static Go binary (<code>CGO_ENABLED=0</code>), zero runtime dependencies. Linux (<code>amd64</code>/<code>arm64</code>) &amp; Windows Server.</p>
-<pre><code>osfw discover
-osfw audit check
-osfw replay --log /var/log/nginx/access.log --service httpd
-osfw top
-osfw ui --listen 127.0.0.1:9444</code></pre>`
+const WIKI=[
+  {id:'install',tr:'Kurulum & Başlangıç',en:'Install & Quickstart',body:{
+    tr:'<h1>Kurulum &amp; Hızlı Başlangıç</h1><p><code>CGO_ENABLED=0</code> ile derlenen tek statik Go binary. Linux (<code>amd64</code>/<code>arm64</code>) ve Windows Server desteklidir.</p><pre><code>osfw discover\nosfw audit check\nosfw replay --log /var/log/nginx/access.log --service httpd\nosfw top\nosfw ui --listen 127.0.0.1:9444</code></pre><h2>Desteklenen İşletim Sistemleri</h2><table><tr><th>İşletim Sistemi</th><th>Varsayılan Sürücü</th></tr><tr><td>Ubuntu / Debian</td><td>nftables (ufw aktifse block_only uyarısı)</td></tr><tr><td>AlmaLinux / Rocky / CentOS Stream / CloudLinux</td><td>nftables (inet nlkfw)</td></tr><tr><td>CentOS 7 (&lt; 5.4 kernel)</td><td>iptables legacy + ipset</td></tr><tr><td>Windows Server 2019/2022/2025</td><td>netsh scoped + wevtapi.dll + Named Pipe IPC</td></tr></table>',
+    en:'<h1>Install &amp; Quickstart</h1><p>Single static Go binary (<code>CGO_ENABLED=0</code>). Zero mandatory runtime dependencies on Linux &amp; Windows Server.</p><pre><code>osfw discover\nosfw audit check\nosfw replay --log /var/log/nginx/access.log --service httpd\nosfw top\nosfw ui --listen 127.0.0.1:9444</code></pre>'
   }},
-  {id:'docker', tr:'Docker & Kubernetes', en:'Docker & Kubernetes', body:{
-    tr:`<h1>Sıfır Ayarlı Docker &amp; Kubernetes Koruması</h1>
-<ul><li><code>docker0</code>, <code>docker_gwbridge</code>, <code>br-&lt;12hex&gt;</code> ve <code>/etc/docker/daemon.json</code> otomatik keşfedilir (30 sn dinamik yenileme).</li>
-<li><code>DOCKER-USER</code> zincirine dokunulmaz, <code>flush ruleset</code> asla çalıştırılmaz.</li>
-<li><code>@docker_subnets_v4/_v6</code> yalnızca köprü arayüzlerinde (<code>iifname</code>) kabul edilir — dış IP spoofing engellenir.</li>
-<li><code>chain forward</code> içinde <code>oifname</code> bypass olmadan yasaklı ve feed IP'leri düşürülür.</li></ul>`,
-    en:`<h1>Zero-Config Docker &amp; Kubernetes Protection</h1>
-<ul><li>Auto-discovers <code>docker0</code>, <code>docker_gwbridge</code>, <code>br-&lt;12hex&gt;</code>, and <code>daemon.json</code> (30s dynamic refresh).</li>
-<li>Never touches <code>DOCKER-USER</code> or runs <code>flush ruleset</code>.</li>
-<li>Bridge-scoped <code>@docker_subnets</code> prevent external source-IP spoofing.</li></ul>`
+  {id:'docker',tr:'Docker & Kubernetes',en:'Docker & Kubernetes',body:{
+    tr:'<h1>Sıfır Ayarlı Docker &amp; K8s Koruması</h1><ul><li><code>docker0</code>, <code>docker_gwbridge</code>, <code>br-&lt;12hex&gt;</code> ve <code>/etc/docker/daemon.json</code> otomatik keşfedilir (30 sn dinamik yenileme).</li><li><code>DOCKER-USER</code> zincirine dokunulmaz, <code>flush ruleset</code> asla çalıştırılmaz.</li><li><code>@docker_subnets_v4/_v6</code> yalnızca köprü arayüzlerinde (<code>iifname</code>) kabul edilir — dış IP spoofing engellenir.</li><li><code>chain forward</code> içinde <code>oifname</code> bypass olmadan yasaklı ve feed IP\'leri düşürülür.</li></ul>',
+    en:'<h1>Zero-Config Docker &amp; K8s Protection</h1><ul><li>Auto-discovers bridges and <code>daemon.json</code> (30s dynamic refresh).</li><li>Never touches <code>DOCKER-USER</code> or executes <code>flush ruleset</code>.</li><li>Bridge-scoped <code>@docker_subnets</code> prevent external source-IP spoofing.</li></ul>'
   }},
-  {id:'waap', tr:'WAAP, Malware & CVE', en:'WAAP, Malware & CVE', body:{
-    tr:`<h1>Self-Hosted WAAP, Malware &amp; CVE Takibi</h1>
-<pre><code>osfw waap analyze --log /var/log/nginx/access.log
-osfw malware scan --dir /var/www
-osfw rbl check --ip 203.0.113.5
-osfw advisory check
-osfw modsec status
-osfw modsec tune --log /var/log/modsec_audit.log
-osfw import fail2ban --dir /etc/fail2ban --out /etc/nlkfw/jails.yaml</code></pre>`,
-    en:`<h1>Self-Hosted WAAP, Malware &amp; CVE Tracking</h1>
-<pre><code>osfw waap analyze --log /var/log/nginx/access.log
-osfw malware scan --dir /var/www
-osfw rbl check --ip 203.0.113.5
-osfw advisory check
-osfw modsec status
-osfw modsec tune --log /var/log/modsec_audit.log
-osfw import fail2ban --dir /etc/fail2ban --out /etc/nlkfw/jails.yaml</code></pre>`
+  {id:'waap',tr:'WAAP, Malware & CVE',en:'WAAP, Malware & CVE',body:{
+    tr:'<h1>Self-Hosted WAAP, Webshell &amp; CVE</h1><pre><code>osfw waap analyze --log /var/log/nginx/access.log\nosfw malware scan --dir /var/www\nosfw rbl check --ip 203.0.113.5\nosfw advisory check\nosfw modsec status\nosfw modsec tune --log /var/log/modsec_audit.log\nosfw import fail2ban --dir /etc/fail2ban --out /etc/nlkfw/jails.yaml</code></pre>',
+    en:'<h1>Self-Hosted WAAP, Webshell &amp; CVE</h1><pre><code>osfw waap analyze --log /var/log/nginx/access.log\nosfw malware scan --dir /var/www\nosfw rbl check --ip 203.0.113.5\nosfw advisory check\nosfw modsec status\nosfw modsec tune --log /var/log/modsec_audit.log</code></pre>'
   }},
-  {id:'api', tr:'SaaS API & OpenAPI', en:'SaaS API & OpenAPI', body:{
-    tr:`<h1>SaaS REST / MCP API &amp; OpenAPI 3.1</h1>
-<p>TLS 1.3+, doğrudan peer IP kilidi (<code>allowed_ips</code>), SHA-256 saklanan scoped tokenlar (<code>read</code>, <code>ban</code>, <code>admin</code>).</p>
-<table><tr><th>Metot</th><th>Uç Nokta</th><th>Scope</th></tr>
-<tr><td><code>GET</code></td><td><code>/v1/status</code></td><td>read</td></tr>
-<tr><td><code>GET</code></td><td><code>/v1/bans</code></td><td>read</td></tr>
-<tr><td><code>POST</code></td><td><code>/v1/bans</code></td><td>ban (Idempotency-Key)</td></tr>
-<tr><td><code>POST</code></td><td><code>/v1/bans/batch</code></td><td>ban (1..100 hedef)</td></tr>
-<tr><td><code>DELETE</code></td><td><code>/v1/bans?target=...</code></td><td>ban</td></tr>
-<tr><td><code>GET</code></td><td><code>/v1/explain?ip=...</code></td><td>read</td></tr>
-<tr><td><code>GET</code></td><td><code>/metrics</code></td><td>read (Prometheus)</td></tr>
-<tr><td><code>POST</code></td><td><code>/mcp</code></td><td>scoped JSON-RPC</td></tr></table>`,
-    en:`<h1>SaaS REST / MCP API &amp; OpenAPI 3.1</h1><p>Full OpenAPI 3.1 schema available at <code>docs/openapi.yaml</code>.</p>`
+  {id:'api',tr:'SaaS API & OpenAPI',en:'SaaS API & OpenAPI',body:{
+    tr:'<h1>SaaS REST / MCP API &amp; OpenAPI 3.1</h1><p>TLS 1.3+, doğrudan peer IP kilidi (<code>allowed_ips</code>), SHA-256 saklanan scoped Bearer tokenlar (<code>read</code>, <code>ban</code>, <code>admin</code>).</p><table><tr><th>Metot</th><th>Uç Nokta</th><th>Scope</th></tr><tr><td><code>GET</code></td><td><code>/v1/status</code></td><td>read (recon admin-only)</td></tr><tr><td><code>GET</code></td><td><code>/v1/bans</code></td><td>read</td></tr><tr><td><code>POST</code></td><td><code>/v1/bans</code></td><td>ban (Idempotency-Key)</td></tr><tr><td><code>POST</code></td><td><code>/v1/bans/batch</code></td><td>ban (1..100 hedef)</td></tr><tr><td><code>DELETE</code></td><td><code>/v1/bans?target=...</code></td><td>ban</td></tr><tr><td><code>GET</code></td><td><code>/v1/explain?ip=...</code></td><td>read</td></tr><tr><td><code>GET</code></td><td><code>/metrics</code></td><td>read (Prometheus)</td></tr><tr><td><code>POST</code></td><td><code>/mcp</code></td><td>scoped JSON-RPC</td></tr></table>',
+    en:'<h1>SaaS REST / MCP API</h1><p>TLS 1.3+, direct peer IP allowlist, scoped Bearer tokens, Prometheus <code>/metrics</code> &amp; Streamable HTTP MCP.</p>'
   }},
-  {id:'security', tr:'Zero-Trust & Self-Hardening', en:'Zero-Trust & Self-Hardening', body:{
-    tr:`<h1>Zero-Trust Supply-Chain &amp; Self-Hardening</h1>
-<ul><li><strong>M-of-N Ed25519 eşik imzası</strong> + istemci taraflı 72 saat soak window.</li>
-<li><strong>Veri-only feed kanalı</strong> — <code>DisallowUnknownFields()</code> + RE2 lineer-zamanlı regex.</li>
-<li><strong>SHA-256 hash zincirli audit log</strong> + <code>osfw self-check</code> bütünlük doğrulaması.</li>
-<li><strong>Linux kernel sertleştirme:</strong> <code>osfw sysctl check --dropin</code> + <code>osfw outbound check</code> (C2 / Stratum miner).</li>
-<li><strong>Resmi Apache-2.0 lisans metni:</strong> <code>apache.org/licenses/LICENSE-2.0.txt</code> ile %100 birebir eşleşir.</li></ul>`,
-    en:`<h1>Zero-Trust Supply-Chain &amp; Self-Hardening</h1>
-<ul><li><strong>M-of-N Ed25519 quorum signatures</strong> + client-persisted 72h soak period.</li>
-<li><strong>Data-only feeds</strong> with <code>DisallowUnknownFields()</code> and linear-time RE2.</li>
-<li><strong>SHA-256 hash-chained audit logs</strong> verified by <code>osfw self-check</code>.</li></ul>`
+  {id:'security',tr:'Zero-Trust & Self-Hardening',en:'Zero-Trust & Self-Hardening',body:{
+    tr:'<h1>Zero-Trust Supply-Chain &amp; Self-Hardening</h1><ul><li><strong>M-of-N Ed25519 eşik imzası</strong> + 72 saat istemci taraflı soak window.</li><li><strong>Veri-only feed kanalı</strong> — <code>DisallowUnknownFields()</code> + RE2 lineer-zamanlı regex.</li><li><strong>SHA-256 hash zincirli audit log</strong> + <code>osfw self-check</code> bütünlük doğrulaması.</li><li><strong>Linux kernel sertleştirme:</strong> <code>osfw sysctl check --dropin</code> + <code>osfw outbound check</code> (C2 / Stratum miner).</li><li><strong>Resmi Apache-2.0 metni:</strong> <code>apache.org/licenses/LICENSE-2.0.txt</code> ile %100 birebir eşleşir.</li></ul>',
+    en:'<h1>Zero-Trust Supply-Chain &amp; Self-Hardening</h1><ul><li>M-of-N Ed25519 quorum signatures + client-persisted 72h soak period.</li><li>Data-only feeds with <code>DisallowUnknownFields()</code> and linear-time RE2.</li><li>SHA-256 hash-chained audit logs verified by <code>osfw self-check</code>.</li></ul>'
   }}
 ];
 
-window.setSDK = k => { activeSDK = k; render(); };
-window.copyCode = btn => {
-  const txt = btn.parentElement.querySelector('code').textContent;
-  navigator.clipboard?.writeText(txt);
-  const prev = btn.textContent; btn.textContent = 'Copied!';
-  setTimeout(()=>btn.textContent=prev, 1200);
+const ICONS={
+  fw:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+  dk:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>',
+  wp:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10"/></svg>',
+  cv:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
+  sc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  ui:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>'
 };
 
+window.setSDK=k=>{activeSDK=k;render();};
+window.copyText=(btn,txt)=>{navigator.clipboard?.writeText(txt);const p=btn.textContent;btn.textContent='Copied!';setTimeout(()=>btn.textContent=p,1200);};
+window.copyCode=btn=>copyText(btn,btn.closest('.code-win').querySelector('code').textContent);
+
 function renderHome(){
-  const tr = lang === 'tr';
+  const tr=lang==='tr';
+  const installCmd='osfw discover && osfw audit check && osfw ui';
   return `
   <section class="hero">
     <div class="pill-row">
@@ -270,86 +252,134 @@ function renderHome(){
       <span class="pill sky">Zero-Trust Supply Chain</span>
       <span class="pill">Linux &amp; Windows Server</span>
     </div>
-    <h1>${tr ? 'Sunucular için <span class="grad">Açık Kaynak</span><br>Güvenlik Duvarı &amp; WAAP' : 'The <span class="grad">Open-Source</span><br>Server Firewall &amp; WAAP'}</h1>
+    <h1>${tr?'Sunucular için <span class="grad">Açık Kaynak</span><br>Güvenlik Duvarı &amp; WAAP':'The <span class="grad">Open-Source</span><br>Server Firewall &amp; WAAP'}</h1>
     <p>${tr
-      ? 'CSF, CrowdSec, Fail2Ban ve modern WAF platformlarından ilham alan; sıfır bağımlılıklı, M-of-N Ed25519 imzalı, Docker/K8s uyumlu tek binary güvenlik paketi.'
-      : 'Zero-dependency, M-of-N Ed25519-signed, Docker/K8s-safe single-binary defense replacing legacy CSF/Fail2Ban stacks with built-in WAAP, CVE tracking & SaaS APIs.'}</p>
+      ?'CSF, CrowdSec, Fail2Ban ve modern WAF mimarilerinden esinlenen; sıfır bağımlılıklı, M-of-N Ed25519 imzalı, Docker/K8s uyumlu tek binary güvenlik paketi.'
+      :'Zero-dependency, M-of-N Ed25519-signed, Docker/K8s-safe single-binary defense unifying stateful firewall, Fail2Ban jails, WAAP, CVE tracking & SaaS APIs.'}</p>
     <div class="cta-row">
-      <a class="btn primary" href="#/install">${tr ? 'Hızlı Başlangıç →' : 'Get Started →'}</a>
-      <a class="btn" href="#/api">${tr ? 'API & SDK Referansı' : 'API & SDK Reference'}</a>
+      <a class="btn primary" href="#/install">${tr?'Hızlı Başlangıç →':'Get Started →'}</a>
+      <a class="btn" href="#/api">${tr?'API &amp; SDK Referansı':'API &amp; SDK Reference'}</a>
+    </div>
+    <div class="install-bar">
+      <code>$ ${installCmd}</code>
+      <button class="copy-btn" onclick="copyText(this,'${installCmd}')">Copy</button>
     </div>
   </section>
 
   <section class="metrics">
-    <div class="metric"><div class="num">0</div><div class="lbl">${tr?'Runtime Bağımlılık':'Runtime Deps'}</div></div>
-    <div class="metric"><div class="num">35/35</div><div class="lbl">${tr?'Test Paketi PASS':'Go Test Packages'}</div></div>
-    <div class="metric"><div class="num">nft -c</div><div class="lbl">${tr?'Canlı CI Doğrulama':'Live CI Verified'}</div></div>
-    <div class="metric"><div class="num">M-of-N</div><div class="lbl">Ed25519 Quorum</div></div>
-    <div class="metric"><div class="num">72h</div><div class="lbl">Soak Window</div></div>
+    <div class="metric"><div class="num"><span>0</span></div><div class="lbl">${tr?'Runtime Bağımlılık':'Runtime Deps'}</div></div>
+    <div class="metric"><div class="num"><span>35</span>/35</div><div class="lbl">${tr?'Test Paketi PASS':'Go Test Packages'}</div></div>
+    <div class="metric"><div class="num"><span>nft</span> -c</div><div class="lbl">${tr?'Canlı CI Doğrulama':'Live CI Verified'}</div></div>
+    <div class="metric"><div class="num"><span>M</span>-of-N</div><div class="lbl">Ed25519 Quorum</div></div>
+    <div class="metric"><div class="num"><span>72</span>h</div><div class="lbl">Soak Window</div></div>
   </section>
 
-  <h2 class="sec-title">${tr?'Neden Open Server Firewall?':'Why Open Server Firewall?'}<span class="sec-sub">${tr?'CSF · Fail2Ban · OSFW Karşılaştırması':'CSF · Fail2Ban · OSFW Comparison'}</span></h2>
+  <div class="sec-head">
+    <div><h2>${tr?'Mimari Akış':'Defense Architecture'}</h2><p>${tr?'Tüm trafik ve loglar tek çekirdek motorunda doğrulanıp güvenli biçimde uygulanır.':'Every packet, log line, and SaaS API request flows through WhitelistGuard invariants.'}</p></div>
+  </div>
+  <div class="arch">
+    <svg viewBox="0 0 920 156" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="ag" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#14b8a6"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
+      </defs>
+      <rect x="8" y="34" width="150" height="88" rx="12" fill="rgba(56,189,248,.08)" stroke="#38bdf8" stroke-opacity=".45"/>
+      <text x="83" y="69" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700" font-family="monospace">TRAFFIC &amp; LOGS</text>
+      <text x="83" y="90" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="sans-serif">HTTP · SSH · Mail</text>
+      <text x="83" y="106" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="sans-serif">WinEvt · SaaS API</text>
+
+      <path d="M158 78H206" stroke="url(#ag)" stroke-width="2.5" stroke-linecap="round"/>
+      <polygon points="204,72 216,78 204,84" fill="#14b8a6"/>
+
+      <rect x="218" y="22" width="212" height="112" rx="14" fill="rgba(20,184,166,.10)" stroke="#14b8a6" stroke-width="1.6"/>
+      <text x="324" y="54" text-anchor="middle" fill="#2dd4bf" font-size="12" font-weight="800" font-family="monospace">OSFW CORE ENGINE</text>
+      <text x="324" y="76" text-anchor="middle" fill="#e2e8f0" font-size="11" font-family="sans-serif">Leaky Bucket · JA4 · Jails</text>
+      <text x="324" y="94" text-anchor="middle" fill="#e2e8f0" font-size="11" font-family="sans-serif">WAAP/BOLA · ModSec CRS</text>
+      <text x="324" y="112" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="monospace">M(L) = 1 + 0.6*(L-1)^1.25</text>
+
+      <path d="M430 78H478" stroke="url(#ag)" stroke-width="2.5" stroke-linecap="round"/>
+      <polygon points="476,72 488,78 476,84" fill="#38bdf8"/>
+
+      <rect x="490" y="34" width="168" height="88" rx="12" fill="rgba(251,191,36,.08)" stroke="#fbbf24" stroke-opacity=".5"/>
+      <text x="574" y="68" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700" font-family="monospace">SAFETY GATE</text>
+      <text x="574" y="90" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="sans-serif">WhitelistGuard · SSH</text>
+      <text x="574" y="106" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="sans-serif">Dead-Man's Switch</text>
+
+      <path d="M658 78H706" stroke="url(#ag)" stroke-width="2.5" stroke-linecap="round"/>
+      <polygon points="704,72 716,78 704,84" fill="#14b8a6"/>
+
+      <rect x="718" y="22" width="194" height="112" rx="14" fill="rgba(16,185,129,.08)" stroke="#10b981" stroke-opacity=".55"/>
+      <text x="815" y="54" text-anchor="middle" fill="#10b981" font-size="11.5" font-weight="800" font-family="monospace">NATIVE DRIVERS</text>
+      <text x="815" y="76" text-anchor="middle" fill="#e2e8f0" font-size="11" font-family="sans-serif">Linux nftables / ipset</text>
+      <text x="815" y="94" text-anchor="middle" fill="#e2e8f0" font-size="11" font-family="sans-serif">Docker &amp; K8s Safe</text>
+      <text x="815" y="112" text-anchor="middle" fill="#e2e8f0" font-size="11" font-family="sans-serif">Windows netsh / Pipe</text>
+    </svg>
+  </div>
+
+  <div class="sec-head">
+    <div><h2>${tr?'Neden Open Server Firewall?':'Why Open Server Firewall?'}</h2><p>${tr?'Geleneksel araçlarla yan yana karşılaştırma.':'Side-by-side comparison with legacy server defense stacks.'}</p></div>
+  </div>
   <div class="tbl-card">
     <table>
-      <thead><tr><th>${tr?'Özellik':'Capability'}</th><th>CSF</th><th>Fail2Ban</th><th>OSFW</th></tr></thead>
+      <thead><tr><th>${tr?'Özellik':'Capability'}</th><th>CSF</th><th>Fail2Ban</th><th class="col-osfw">OSFW</th></tr></thead>
       <tbody>
-        <tr><td>${tr?'Mimari':'Architecture'}</td><td>Perl / CGI</td><td>Python</td><td class="yes">Static Go (CGO_ENABLED=0)</td></tr>
-        <tr><td>Linux <code>nftables</code> + Legacy <code>iptables</code></td><td class="part">iptables</td><td class="yes">✓</td><td class="yes">✓ (CI nft -c verified)</td></tr>
-        <tr><td>Windows Server (<code>wevtapi</code> + Named Pipe)</td><td class="no">—</td><td class="no">—</td><td class="yes">✓ Native</td></tr>
-        <tr><td>${tr?'Sıfır Ayarlı Docker & K8s Koruması':'Zero-Config Docker & K8s Safety'}</td><td class="no">Breaks outbound</td><td class="part">Manual</td><td class="yes">✓ Auto + Spoof-Safe</td></tr>
-        <tr><td>${tr?'M-of-N İmzalı Güncelleme + 72h Soak':'M-of-N Signed Updates + 72h Soak'}</td><td class="no">Single source</td><td class="no">—</td><td class="yes">✓ TUF-Grade</td></tr>
-        <tr><td>${tr?'WAAP, BOLA, Webshell, RBL & CVE':'WAAP, BOLA, Webshell, RBL & CVE'}</td><td class="no">—</td><td class="no">—</td><td class="yes">✓ Built-In</td></tr>
-        <tr><td>${tr?'Gömülü Panel, TUI, SaaS API & MCP':'Embedded UI, TUI, SaaS API & MCP'}</td><td class="part">Legacy CGI</td><td class="no">—</td><td class="yes">✓ TLS 1.3 + OpenAPI 3.1</td></tr>
+        <tr><td>${tr?'Mimari':'Architecture'}</td><td>Perl / CGI</td><td>Python</td><td class="col-osfw ok">Static Go (CGO_ENABLED=0)</td></tr>
+        <tr><td>Linux nftables + Legacy iptables</td><td class="part">iptables</td><td class="ok">✓</td><td class="col-osfw ok">✓ (CI nft -c verified)</td></tr>
+        <tr><td>Windows Server Native</td><td class="no">—</td><td class="no">—</td><td class="col-osfw ok">✓ wevtapi + SDDL Pipe</td></tr>
+        <tr><td>${tr?'Sıfır Ayarlı Docker &amp; K8s':'Zero-Config Docker &amp; K8s'}</td><td class="no">Breaks outbound</td><td class="part">Manual</td><td class="col-osfw ok">✓ Auto + Spoof-Safe</td></tr>
+        <tr><td>${tr?'M-of-N İmzalı Güncelleme + Soak':'M-of-N Signed Updates + Soak'}</td><td class="no">Single source</td><td class="no">—</td><td class="col-osfw ok">✓ 72h Client Soak</td></tr>
+        <tr><td>WAAP, Malware, RBL &amp; CVE</td><td class="no">—</td><td class="no">—</td><td class="col-osfw ok">✓ Built-In</td></tr>
+        <tr><td>Web Panel, TUI, SaaS API &amp; MCP</td><td class="part">Legacy CGI</td><td class="no">—</td><td class="col-osfw ok">✓ TLS 1.3 + OpenAPI 3.1</td></tr>
       </tbody>
     </table>
   </div>
 
-  <h2 class="sec-title">${tr?'Tek Satırda SaaS & CLI Entegrasyonu':'Drop-In CLI & SaaS SDKs'}</h2>
-  <div class="card">
-    <div class="sdk-tabs">
-      ${[['cli','CLI'],['node','Node.js / TS'],['php','PHP / Laravel'],['python','Python HTTP']].map(([k,l])=>`<button class="sdk-tab ${activeSDK===k?'active':''}" onclick="setSDK('${k}')">${l}</button>`).join('')}
+  <div class="sec-head">
+    <div><h2>${tr?'Tek Satırda CLI &amp; SaaS SDK':'Drop-In CLI &amp; SaaS SDKs'}</h2><p>${tr?'Uygulama katmanından doğrudan WhitelistGuard onaylı engel gönderin.':'Trigger WhitelistGuard-checked bans straight from your SaaS backend.'}</p></div>
+  </div>
+  <div class="code-win">
+    <div class="win-bar">
+      <div class="win-dots"><span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#10b981"></span></div>
+      <div class="sdk-tabs">
+        ${[['cli','CLI'],['node','Node.js / TS'],['php','PHP / Laravel'],['python','Python HTTP']].map(x=>`<button class="sdk-tab ${activeSDK===x[0]?'active':''}" onclick="setSDK('${x[0]}')">${x[1]}</button>`).join('')}
+      </div>
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
     </div>
-    <pre class="code-box"><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>${SDK_SNIPPETS[activeSDK].replace(/</g,'&lt;')}</code></pre>
+    <pre><code>${SDK[activeSDK].replace(/</g,'&lt;')}</code></pre>
   </div>
 
-  <h2 class="sec-title">${tr?'Tüm Savunma Katmanları':'Full Defense Stack'}</h2>
+  <div class="sec-head">
+    <div><h2>${tr?'Tüm Savunma Katmanları':'Full Defense Stack'}</h2></div>
+  </div>
   <div class="grid3">
-    <div class="card"><h3><span class="ico">FW</span>${tr?'Multi-OS Firewall':'Multi-OS Firewall'}</h3><p>${tr?'nftables, iptables legacy, csf_coexist ve Windows Server native Event Log + Named Pipe IPC.':'nftables, iptables legacy, csf_coexist, and Windows Server native Event Log + Named Pipe IPC.'}</p></div>
-    <div class="card"><h3><span class="ico">DK</span>Docker &amp; Kubernetes</h3><p>${tr?'Otomatik köprü keşfi, 30 sn dinamik yenileme ve DOCKER-USER uyumlu forward koruması.':'Auto bridge discovery, 30s dynamic refresh, and DOCKER-USER-safe forward filtering.'}</p></div>
-    <div class="card"><h3><span class="ico">WP</span>WAAP &amp; ModSecurity</h3><p>${tr?'API keşfi/BOLA tespiti, FCrDNS bot doğrulama, Fail2Ban jails ve ModSecurity CRS tuner.':'API discovery/BOLA, FCrDNS bot verification, Fail2Ban jails, and ModSecurity CRS tuner.'}</p></div>
-    <div class="card"><h3><span class="ico">CV</span>CVE &amp; Backport</h3><p>${tr?'İmzalı HTTPS feed & OSV.dev sürüm eşleştirme, distro backport farkındalığı ve sanal yama sıkılaştırması.':'Signed HTTPS feed & OSV.dev version matching, distro backport awareness, and virtual-patch tightening.'}</p></div>
-    <div class="card"><h3><span class="ico">SC</span>Supply-Chain &amp; Self-Check</h3><p>${tr?'M-of-N Ed25519, 72h soak, SHA-256 hash zinciri, sysctl sertleştirme ve outbound C2/miner dedektörü.':'M-of-N Ed25519, 72h soak, SHA-256 hash chain, sysctl checks, and outbound C2/miner detection.'}</p></div>
-    <div class="card"><h3><span class="ico">UI</span>Panel, TUI &amp; Alerts</h3><p>${tr?'Traefik tarzı gömülü Web Panel, osfw top TUI, Prometheus /metrics ve Slack/Discord/Telegram formatları.':'Embedded Web Panel, osfw top TUI, Prometheus /metrics, and Slack/Discord/Telegram formatters.'}</p></div>
+    <div class="card"><div class="card-ico">${ICONS.fw}</div><h3>Multi-OS Firewall</h3><p>${tr?'nftables, iptables legacy, csf_coexist ve Windows native Event Log + SDDL Named Pipe IPC.':'nftables, iptables legacy, csf_coexist, and Windows native Event Log + SDDL Named Pipe IPC.'}</p></div>
+    <div class="card"><div class="card-ico">${ICONS.dk}</div><h3>Docker &amp; Kubernetes</h3><p>${tr?'Otomatik köprü keşfi, 30 sn yenileme, spoof korumalı setler ve DOCKER-USER uyumu.':'Auto bridge discovery, 30s refresh, spoof-safe sets, and DOCKER-USER compatibility.'}</p></div>
+    <div class="card"><div class="card-ico">${ICONS.wp}</div><h3>WAAP &amp; ModSecurity</h3><p>${tr?'API keşfi/BOLA, FCrDNS bot doğrulama, Fail2Ban jails ve ModSecurity v3 CRS kural tuner.':'API discovery/BOLA, FCrDNS bot verification, Fail2Ban jails & ModSecurity v3 CRS tuner.'}</p></div>
+    <div class="card"><div class="card-ico">${ICONS.cv}</div><h3>CVE &amp; Backport</h3><p>${tr?'İmzalı HTTPS feed & OSV.dev sürüm eşleştirme, backport farkındalığı ve sanal yama sıkılaştırması.':'Signed HTTPS feed & OSV.dev matching, backport awareness, and virtual-patch tightening.'}</p></div>
+    <div class="card"><div class="card-ico">${ICONS.sc}</div><h3>Supply-Chain &amp; Self-Check</h3><p>${tr?'M-of-N Ed25519, 72h soak, SHA-256 audit zinciri, sysctl sertleştirme ve outbound C2/miner dedektörü.':'M-of-N Ed25519, 72h soak, SHA-256 audit chain, sysctl checks & outbound C2/miner detector.'}</p></div>
+    <div class="card"><div class="card-ico">${ICONS.ui}</div><h3>Panel, TUI &amp; Alerts</h3><p>${tr?'Traefik tarzı gömülü Web Panel, osfw top TUI, Prometheus /metrics ve Slack/Discord/Telegram.':'Embedded Web Panel, osfw top TUI, Prometheus /metrics & Slack/Discord/Telegram alerts.'}</p></div>
   </div>`;
 }
 
 function render(){
-  document.getElementById('langBtn').textContent = lang==='tr' ? 'EN' : 'TR';
-  const page = (location.hash||'#/').replace(/^#\/?/,'') || 'home';
-  const layout = document.getElementById('layout');
-  const sidebar = document.getElementById('sidebar');
-  const content = document.getElementById('content');
+  document.getElementById('langBtn').textContent=lang==='tr'?'EN':'TR';
+  const page=(location.hash||'#/').replace(/^#\/?/,'')||'home';
+  const layout=document.getElementById('layout'),sidebar=document.getElementById('sidebar'),content=document.getElementById('content');
   document.querySelectorAll('#topNav a').forEach(a=>a.classList.toggle('active',a.dataset.p===page));
   if(page==='home'){
     layout.classList.add('home');sidebar.classList.add('hidden');
-    content.innerHTML = renderHome();
-    return;
+    content.innerHTML=renderHome();return;
   }
   layout.classList.remove('home');sidebar.classList.remove('hidden');
   const q=(document.getElementById('wikiSearch').value||'').toLowerCase();
-  const filtered=WIKI.filter(w=>(w[lang]+w.body[lang]).toLowerCase().includes(q));
-  document.getElementById('sideLinks').innerHTML=filtered.map(w=>`<a href="#/${w.id}" class="${w.id===page?'active':''}">${w[lang]}</a>`).join('');
-  const doc=WIKI.find(w=>w.id===page)||WIKI[0];
-  content.innerHTML=`<article class="doc-card">${doc.body[lang]}</article>`;
+  const f=WIKI.filter(w=>(w[lang]+w.body[lang]).toLowerCase().includes(q));
+  document.getElementById('sideLinks').innerHTML=f.map(w=>`<a href="#/${w.id}" class="${w.id===page?'active':''}">${w[lang]}</a>`).join('');
+  const d=WIKI.find(w=>w.id===page)||WIKI[0];
+  content.innerHTML=`<article class="doc-card">${d.body[lang]}</article>`;
 }
 document.getElementById('wikiSearch').oninput=render;
 window.addEventListener('hashchange',render);
 render();
-
-fetch('https://api.github.com/repos/openserverfirewall/osfw/releases/latest')
-  .then(r=>r.ok?r.json():null)
-  .then(d=>{if(d&&d.tag_name)document.getElementById('liveVer').textContent=d.tag_name;})
-  .catch(()=>{});
+fetch('/api/latest-release').then(r=>r.ok?r.json():null).then(d=>{if(d&&d.tag_name)document.getElementById('liveVer').textContent=d.tag_name;}).catch(()=>{});
 </script>
 </body>
 </html>
