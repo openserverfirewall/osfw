@@ -15,6 +15,7 @@ import (
 	"github.com/nlksoft/nlkfw/internal/event"
 	"github.com/nlksoft/nlkfw/internal/firewall"
 	"github.com/nlksoft/nlkfw/internal/ipc"
+	linuxlogs "github.com/nlksoft/nlkfw/internal/logs/linux"
 	"github.com/nlksoft/nlkfw/internal/policy"
 	"github.com/nlksoft/nlkfw/internal/store"
 	"github.com/nlksoft/nlkfw/internal/whitelist"
@@ -29,10 +30,13 @@ type Daemon struct {
 	safeDrv   *firewall.SafeDriver
 	queue     *firewall.ActionQueue
 	ring      *event.RingBuffer
-	detector  *detect.Engine
+	detector   *detect.Engine
+	buckets    *detect.LeakyBucketEngine
 	correlator *correlate.Engine
-	store     *store.Store
-	auditLog  *audit.Log
+	parser     *linuxlogs.Parser
+	sources    []attachedSource
+	store      *store.Store
+	auditLog   *audit.Log
 
 	confirmMu sync.Mutex
 	mu        sync.Mutex
@@ -124,6 +128,7 @@ func (d *Daemon) Start(ctx context.Context) error {
 				d.drainEvents(time.Now().UTC())
 				return
 			case <-ticker.C:
+				_ = d.PollSourcesOnce(time.Now().UTC())
 				d.drainEvents(time.Now().UTC())
 			case <-confirmTicker.C:
 				if err := d.recoverPendingConfirm(ctx, time.Now().UTC()); err != nil && d.auditLog != nil {
@@ -131,6 +136,9 @@ func (d *Daemon) Start(ctx context.Context) error {
 				}
 				d.correlator.Prune(time.Now().UTC())
 				d.detector.Prune(time.Now().UTC())
+				if d.buckets != nil {
+					d.buckets.Prune(time.Now().UTC())
+				}
 			}
 		}
 	}()

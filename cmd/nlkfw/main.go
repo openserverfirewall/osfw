@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -17,15 +18,18 @@ import (
 
 	"github.com/nlksoft/nlkfw/internal/audit"
 	"github.com/nlksoft/nlkfw/internal/core"
+	"github.com/nlksoft/nlkfw/internal/firewall"
 	linuxfw "github.com/nlksoft/nlkfw/internal/firewall/linux"
+	winfw "github.com/nlksoft/nlkfw/internal/firewall/windows"
 	"github.com/nlksoft/nlkfw/internal/ipc"
+	"github.com/nlksoft/nlkfw/internal/osdetect"
 	"github.com/nlksoft/nlkfw/internal/policy"
 	"github.com/nlksoft/nlkfw/internal/store"
 	"github.com/nlksoft/nlkfw/internal/updater"
 	"github.com/nlksoft/nlkfw/internal/whitelist"
 )
 
-const Version = "0.2.0-m2"
+const Version = "0.3.0-m3"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -51,6 +55,8 @@ func main() {
 		err = cmdConfirm(os.Args[2:])
 	case "csf":
 		err = cmdCSF(os.Args[2:])
+	case "discover":
+		err = cmdDiscover(os.Args[2:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -61,7 +67,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|config|import|audit|update|daemon|confirm|csf> [args]")
+	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|config|import|audit|update|daemon|confirm|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -319,13 +325,30 @@ func cmdDaemon(args []string) error {
 	}
 	defer al.Close()
 
-	drv := linuxfw.NewNftDriver("nft", eff.Policy.Mode, false)
-	if eff.Policy.Mode == "csf_coexist" {
+	host := osdetect.DetectHost(nil)
+	var drv firewall.Driver
+	switch {
+	case runtime.GOOS == "windows":
+		drv = winfw.NewWindowsDriver(nil)
+	case eff.Policy.Mode == "csf_coexist":
 		drv = linuxfw.NewCsfDriver("/usr/sbin/csf", "/var/lib/csf/lock", nil)
+	case host.RecommendedMode == "iptables_legacy":
+		drv = linuxfw.NewIptablesDriver("iptables", "ip6tables", "ipset", nil)
+	default:
+		drv = linuxfw.NewNftDriver("nft", eff.Policy.Mode, false)
 	}
 	d, err := core.NewDaemon(eff, drv, st, al)
 	if err != nil {
 		return err
+	}
+	if runtime.GOOS != "windows" {
+		var specs []core.LogSourceSpec
+		for _, src := range host.Sources {
+			if src.Format != "k8s_json" {
+				specs = append(specs, core.LogSourceSpec{Service: src.Service, Path: src.LogPath})
+			}
+		}
+		d.AttachSources(specs, nil)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -424,4 +447,27 @@ func cmdCSF(args []string) error {
 	}
 	active, warn := linuxfw.CheckCsgetStatus(*dir)
 	return printOut(map[string]any{"csget_active": active, "warning": warn}, *asJSON)
+}
+
+func cmdDiscover(args []string) error {
+	fs := flag.NewFlagSet("discover", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "output JSON report")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	rep := osdetect.DetectHost(nil)
+	if *asJSON {
+		return printOut(rep, true)
+	}
+	fmt.Printf("OS: %s (%s, %s, kernel %d.%d, init=%s)\n", rep.OS.PrettyName, rep.OS.Family, rep.OS.Arch, rep.OS.KernelMajor, rep.OS.KernelMinor, rep.OS.InitSystem)
+	fmt.Printf("Recommended mode: %s\n", rep.RecommendedMode)
+	fmt.Printf("Detected firewalls: %v | docker=%v | k8s=%v\n", rep.DetectedFirewalls, rep.HasDocker, rep.HasK8s)
+	fmt.Printf("Discovered log sources: %d\n", len(rep.Sources))
+	for _, s := range rep.Sources {
+		fmt.Printf("  - %-14s %-12s %s\n", s.App, s.Service, s.LogPath)
+	}
+	for _, w := range rep.Warnings {
+		fmt.Printf("  [warning] %s\n", w)
+	}
+	return nil
 }

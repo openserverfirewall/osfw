@@ -5,10 +5,6 @@ if [[ "${EUID}" -ne 0 ]]; then
   echo "error: run as root" >&2
   exit 1
 fi
-if ! command -v nft >/dev/null 2>&1; then
-  echo "error: nftables ('nft') is required for native mode" >&2
-  exit 1
-fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -38,7 +34,15 @@ if [[ ! -f /etc/nlkfw/nlkfw.yaml ]]; then
   install -m 0600 "${REPO_ROOT}/configs/nlkfw.example.yaml" /etc/nlkfw/nlkfw.yaml
 fi
 
+echo "--- Host discovery (Ubuntu / Debian / AlmaLinux / Rocky / CentOS / Alpine) ---"
+/usr/local/bin/nlkfw discover || true
 /usr/local/bin/nlkfw config validate --config /etc/nlkfw/nlkfw.yaml
-install -m 0644 "${SCRIPT_DIR}/nlkfw.service" /etc/systemd/system/nlkfw.service
-systemctl daemon-reload
-echo "nlkfw installed (dry_run=true by default). Review /etc/nlkfw/nlkfw.yaml before enabling."
+
+if command -v systemctl >/dev/null 2>&1; then
+  install -m 0644 "${SCRIPT_DIR}/nlkfw.service" /etc/systemd/system/nlkfw.service
+  systemctl daemon-reload
+  echo "Installed systemd unit nlkfw.service (dry_run=true by default)."
+elif command -v rc-service >/dev/null 2>&1; then
+  echo "OpenRC detected (Alpine); configure /etc/init.d/nlkfw before enabling."
+fi
+echo "Review /etc/nlkfw/nlkfw.yaml and warnings above before switching dry_run to false."
