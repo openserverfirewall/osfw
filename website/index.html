@@ -199,31 +199,37 @@ header.nav{position:sticky;top:0;z-index:40;background:var(--nav-bg);backdrop-fi
 .sim-out.is-drop{border-left-color:#fb7185}
 .sim-out.is-allow{border-left-color:#34d399}
 
-/* Interactive 3D Defense Fortress Band */
-.fortress-band{padding:56px 0 64px;border-bottom:1px solid var(--border);background:var(--bg)}
-.fortress-shell{position:relative;border:1px solid var(--border);border-radius:20px;overflow:hidden;background:#f4f7fc;box-shadow:var(--shadow-md)}
-[data-theme="dark"] .fortress-shell{background:#070d1a;border-color:#1e2d4a}
-.fortress-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border);background:rgba(255,255,255,.76);backdrop-filter:blur(8px);flex-wrap:wrap}
-[data-theme="dark"] .fortress-top{background:rgba(11,18,33,.78);border-color:#1e2d4a}
+/* Full-Bleed Widescreen 3D Showcase Slider (QorKV-style stage) */
+.fortress-band{padding:0;border-bottom:1px solid var(--border);background:var(--bg);position:relative}
+.fortress-shell{position:relative;width:100%;border:none;border-radius:0;overflow:hidden;background:#edf2fa;box-shadow:none}
+[data-theme="dark"] .fortress-shell{background:#050a14}
+.fortress-top{position:absolute;top:18px;left:24px;right:24px;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border:1px solid rgba(255,255,255,.55);border-radius:12px;background:rgba(255,255,255,.72);backdrop-filter:blur(12px);flex-wrap:wrap;box-shadow:0 8px 24px -16px rgba(15,23,42,.22)}
+[data-theme="dark"] .fortress-top{background:rgba(11,18,33,.66);border-color:rgba(148,163,184,.2);box-shadow:0 8px 24px -16px rgba(0,0,0,.6)}
 .fortress-title{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--ink-strong)}
-.fortress-dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(4,120,87,.18)}
+.fortress-dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(4,120,87,.2)}
 .fortress-modes{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.f-btn{font-family:var(--mono);font-size:11px;font-weight:600;padding:5px 10px;border-radius:6px;border:1px solid var(--border-strong);background:var(--surface);color:var(--muted);cursor:pointer;transition:all .15s}
+.f-btn{font-family:var(--mono);font-size:11px;font-weight:600;padding:5px 11px;border-radius:7px;border:1px solid var(--border-strong);background:rgba(255,255,255,.8);color:var(--muted);cursor:pointer;transition:all .15s}
+[data-theme="dark"] .f-btn{background:rgba(15,23,42,.72);border-color:rgba(148,163,184,.25);color:#cbd5e1}
 .f-btn:hover{border-color:var(--accent);color:var(--ink-strong)}
 .f-btn.active{background:var(--accent);border-color:var(--accent);color:#fff}
-.fortress-stage{position:relative;width:100%;height:430px;cursor:grab;touch-action:none;user-select:none}
+.fortress-stage{position:relative;width:100%;height:580px;cursor:grab;touch-action:none;user-select:none}
 .fortress-stage:active{cursor:grabbing}
 .fortress-stage canvas{display:block;width:100%;height:100%}
-.fortress-hud{position:absolute;left:16px;right:16px;bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;pointer-events:none;flex-wrap:wrap}
+.fortress-caption{position:absolute;left:24px;bottom:62px;max-width:410px;z-index:8;pointer-events:none;padding:14px 16px;border-radius:12px;background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.65);backdrop-filter:blur(10px)}
+[data-theme="dark"] .fortress-caption{background:rgba(8,14,28,.66);border-color:rgba(148,163,184,.18)}
+.fortress-caption .cap-eye{font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:4px}
+.fortress-caption h2{margin:0 0 4px;font-family:var(--display);font-size:1.35rem;font-weight:700;letter-spacing:-.025em;color:var(--ink-strong)}
+.fortress-caption p{margin:0;font-size:12.8px;color:var(--muted);line-height:1.48}
+.fortress-hud{position:absolute;left:24px;right:24px;bottom:16px;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:10px;pointer-events:none;flex-wrap:wrap}
 .hud-pills{display:flex;gap:8px;flex-wrap:wrap}
-.hud-pill{font-family:var(--mono);font-size:11px;font-weight:600;padding:5px 10px;border-radius:7px;background:rgba(255,255,255,.86);border:1px solid var(--border);color:var(--ink-strong);backdrop-filter:blur(6px)}
-[data-theme="dark"] .hud-pill{background:rgba(11,18,33,.82);border-color:#223456;color:#e2e8f0}
+.hud-pill{font-family:var(--mono);font-size:11px;font-weight:600;padding:5px 10px;border-radius:7px;background:rgba(255,255,255,.82);border:1px solid var(--border);color:var(--ink-strong);backdrop-filter:blur(8px)}
+[data-theme="dark"] .hud-pill{background:rgba(11,18,33,.78);border-color:rgba(148,163,184,.22);color:#e2e8f0}
 .hud-pill .k{color:var(--dim);margin-right:5px}
 .hud-pill .ok-v{color:var(--ok)}
 .hud-pill .bad-v{color:var(--bad)}
 .hud-hint{font-family:var(--mono);font-size:10.5px;color:var(--dim);background:rgba(255,255,255,.78);border:1px solid var(--border);padding:4px 9px;border-radius:6px;backdrop-filter:blur(6px)}
-[data-theme="dark"] .hud-hint{background:rgba(11,18,33,.72);border-color:#223456;color:#94a3b8}
-@media(max-width:780px){.fortress-stage{height:330px}.hud-hint{display:none}}
+[data-theme="dark"] .hud-hint{background:rgba(11,18,33,.72);border-color:rgba(148,163,184,.2);color:#94a3b8}
+@media(max-width:780px){.fortress-stage{height:410px}.fortress-top{top:10px;left:10px;right:10px;padding:8px 10px}.fortress-caption{display:none}.fortress-hud{left:10px;right:10px;bottom:10px}.hud-hint{display:none}}
 
 /* Unified Console Line-Art Band (Duotone Midnight Ink + Cobalt) */
 .uni-band{padding:64px 0 56px;border-bottom:1px solid var(--border);background:linear-gradient(180deg,var(--bg-alt) 0%,var(--bg) 100%);text-align:center}
@@ -792,11 +798,9 @@ footer{background:#0b1221;color:#94a3b8;padding:56px 0 36px;border-top:1px solid
       + renderSim()
       + '</div></div></section>'
 
-      + '<section class="fortress-band"><div class="wrap">'
-      + '<div class="sec-top" style="margin-bottom:22px"><div><div class="eyebrow">' + (tr ? 'Canlı 3B Mimari' : 'Interactive 3D Engine') + '</div><h2>' + (tr ? 'Gerçek zamanlı 3B savunma küresi.' : 'Real-time 3D defense fortress.') + '</h2></div>'
-      + '<p>' + (tr ? 'Sürükleyerek döndürün, saldırı dalgasını tetikleyin; nftables, WAAP ve Docker köprü katmanlarının trafiği nasıl süzdüğünü görün.' : 'Drag to orbit and switch traffic modes to inspect how nftables, WAAP and Docker orbital gates deflect hostile packets.') + '</p></div>'
+      + '<section class="fortress-band">'
       + '<div class="fortress-shell">'
-      + '<div class="fortress-top"><div class="fortress-title"><span class="fortress-dot"></span><span>osfw-core · 3D packet &amp; shield telemetry</span></div>'
+      + '<div class="fortress-top"><div class="fortress-title"><span class="fortress-dot"></span><span>osfw-core · WebGL PBR Sovereign Vault</span></div>'
       + '<div class="fortress-modes">'
       + '<button type="button" class="f-btn active" data-fmode="normal">' + (tr ? 'Normal' : 'Balanced') + '</button>'
       + '<button type="button" class="f-btn" data-fmode="ddos">' + (tr ? 'DDoS Dalgası' : 'DDoS Wave') + '</button>'
@@ -806,13 +810,14 @@ footer{background:#0b1221;color:#94a3b8;padding:56px 0 36px;border-top:1px solid
       + '<button type="button" class="f-btn" data-fcam="close">Close</button>'
       + '<button type="button" class="f-btn" id="fPauseBtn">' + (tr ? 'Duraklat' : 'Pause') + '</button>'
       + '</div></div>'
-      + '<div class="fortress-stage" id="fortressStage"><canvas id="fortressCanvas" aria-label="Interactive 3D OSFW Defense Fortress"></canvas>'
+      + '<div class="fortress-stage" id="fortressStage"><canvas id="fortressCanvas" aria-label="Interactive 3D OSFW Sovereign Vault"></canvas>'
+      + '<div class="fortress-caption"><div class="cap-eye">' + (tr ? 'Canlı 3B Mimari · Reflector &amp; IBL' : 'Live 3D Architecture · Reflector &amp; IBL') + '</div><h2>' + (tr ? 'Gerçek zamanlı savunma küresi.' : 'Sovereign defense vault.') + '</h2><p>' + (tr ? 'Sürükleyerek döndürün; nftables, WAAP, Fresnel kalkanı ve 6 cam kapaklı sunucu kabininin saldırı paketlerini süzüşünü izleyin.' : 'Drag to orbit and inspect real-time Fresnel shielding, fiber-optic pulses and deflected traffic.') + '</p></div>'
       + '<div class="fortress-hud"><div class="hud-pills">'
       + '<div class="hud-pill"><span class="k">BLOCKED/S</span><span id="hudBlk" class="bad-v">18</span></div>'
       + '<div class="hud-pill"><span class="k">ALLOWED/S</span><span id="hudAll" class="ok-v">142</span></div>'
-      + '<div class="hud-pill"><span class="k">GATES</span><span>L3/L4 · L7 · Ed25519</span></div>'
+      + '<div class="hud-pill"><span class="k">RENDER</span><span>PBR · IBL · Reflector · Bloom</span></div>'
       + '</div><div class="hud-hint">' + (tr ? 'Sürükle: döndür · Mod seç' : 'Drag to rotate · Switch modes') + '</div></div></div>'
-      + '</div></div></section>'
+      + '</div></section>'
 
       + '<section class="uni-band"><div class="wrap">'
       + '<div class="eyebrow">' + (tr ? 'Tek Çatı Altında' : 'Unified Platform') + '</div>'
