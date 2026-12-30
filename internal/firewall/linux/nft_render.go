@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/snowsoft/trustwall/internal/docker"
 	"github.com/snowsoft/trustwall/internal/policy"
 	"github.com/snowsoft/trustwall/pkg/protocol"
 )
@@ -190,12 +191,30 @@ func RenderNftRuleset(
 	feeds map[string][]netip.Prefix,
 	filterPrerouting bool,
 ) (string, error) {
+	return RenderNftRulesetWithDocker(p, wl, activeBans, feeds, filterPrerouting, docker.Info{})
+}
+
+// RenderNftRulesetWithDocker extends RenderNftRuleset with zero-config Docker awareness:
+// automatically merges Docker bridge subnets into whitelist, preserves container outbound,
+// DNS, and inter-container traffic, and blocks ONLY banned external IPs entering published ports.
+func RenderNftRulesetWithDocker(
+	p policy.Policy,
+	wl []netip.Prefix,
+	activeBans []protocol.BanRequest,
+	feeds map[string][]netip.Prefix,
+	filterPrerouting bool,
+	dCtx docker.Info,
+) (string, error) {
 	var b strings.Builder
 	b.WriteString("add table inet nlkfw\n")
 	b.WriteString("delete table inet nlkfw\n")
 	b.WriteString("table inet nlkfw {\n")
 
-	wlV4, wlV6 := splitPrefixes(wl)
+	mergedWL := append([]netip.Prefix(nil), wl...)
+	if dCtx.Detected {
+		mergedWL = append(mergedWL, dCtx.Subnets...)
+	}
+	wlV4, wlV6 := splitPrefixes(mergedWL)
 	writeSet := func(name, typ string, flags []string, timeout string, elems []string) {
 		fmt.Fprintf(&b, "    set %s {\n        type %s\n", name, typ)
 		if len(flags) > 0 {
@@ -344,6 +363,25 @@ func RenderNftRuleset(
 		}
 	}
 	b.WriteString("    }\n")
+
+	// Zero-config Docker forward chain: preserves container outbound, DNS, and inter-bridge traffic,
+	// while dropping banned external IPs targeting published container ports (never touches DOCKER-USER).
+	if dCtx.Detected {
+		b.WriteString("    chain forward {\n")
+		b.WriteString("        type filter hook forward priority -5; policy accept;\n")
+		b.WriteString("        ct state established,related accept\n")
+		for _, br := range dCtx.Bridges {
+			fmt.Fprintf(&b, "        iifname %q accept\n", br)
+			fmt.Fprintf(&b, "        oifname %q accept\n", br)
+		}
+		b.WriteString("        ip saddr @whitelist_v4 accept\n")
+		b.WriteString("        ip6 saddr @whitelist_v6 accept\n")
+		b.WriteString("        ip saddr @block_both_v4 drop\n")
+		b.WriteString("        ip6 saddr @block_both_v6 drop\n")
+		b.WriteString("        ip saddr @block_in_v4 drop\n")
+		b.WriteString("        ip6 saddr @block_in_v6 drop\n")
+		b.WriteString("    }\n")
+	}
 	b.WriteString("}\n")
 	return b.String(), nil
 }
