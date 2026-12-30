@@ -188,4 +188,14 @@ func TestAPIServerIPLockSpoofedXFFAndScopes(t *testing.T) {
 	if rr7.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for read token calling MCP apply_ban, got %d", rr7.Code)
 	}
+
+	// 7. Prometheus /metrics endpoint returns 200 text exposition for read token without sensitive banners.
+	req8 := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	req8.RemoteAddr = "198.51.100.10:5555"
+	req8.Header.Set("Authorization", "Bearer tok-read")
+	rr8 := httptest.NewRecorder()
+	h.ServeHTTP(rr8, req8)
+	if rr8.Code != http.StatusOK || !bytes.Contains(rr8.Body.Bytes(), []byte("nlkfw_dry_run")) || bytes.Contains(rr8.Body.Bytes(), []byte("PHP-EOL")) {
+		t.Fatalf("unexpected /metrics response: code=%d body=%s", rr8.Code, rr8.Body.String())
+	}
 }

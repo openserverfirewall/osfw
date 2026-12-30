@@ -34,7 +34,7 @@ import (
 	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
-const Version = "0.2.1"
+const Version = "0.3.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -66,6 +66,18 @@ func main() {
 		err = cmdRecover(os.Args[2:])
 	case "inventory":
 		err = cmdInventory(os.Args[2:])
+	case "status":
+		err = cmdStatus(os.Args[2:])
+	case "ban":
+		err = cmdBan(os.Args[2:])
+	case "unban":
+		err = cmdUnban(os.Args[2:])
+	case "explain-ip":
+		err = cmdExplainIP(os.Args[2:])
+	case "replay":
+		err = cmdReplay(os.Args[2:])
+	case "render-nft":
+		err = cmdRenderNft(os.Args[2:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -76,7 +88,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|inventory|config|import|audit|update|daemon|confirm|recover|csf> [args]")
+	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|inventory|status|ban|unban|explain-ip|replay|render-nft|config|import|audit|update|daemon|confirm|recover|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -357,6 +369,7 @@ func cmdDaemon(args []string) error {
 		d.ProtectDocker(dInfo)
 		fmt.Fprintf(os.Stderr, "[info] Docker detected; preserving bridges=%v subnets=%v\n", dInfo.Bridges, dInfo.Subnets)
 	}
+	d.SetDockerDetector(func() docker.Info { return docker.Detect(nil) })
 	if useNftRenderer {
 		d.SetPolicyRenderer(func(p policy.Policy, wl []netip.Prefix, activeBans []protocol.BanRequest, di docker.Info) ([]byte, error) {
 			script, rerr := linuxfw.RenderNftRulesetWithDocker(p, wl, activeBans, nil, p.Mode == "k8s_safe", di)
@@ -376,7 +389,11 @@ func cmdDaemon(args []string) error {
 				specs = append(specs, core.LogSourceSpec{Service: src.Service, Path: src.LogPath})
 			}
 		}
-		d.AttachSourcesAtEnd(specs, nil)
+		trustedProxies, tpErr := eff.Policy.ParsedTrustedProxies()
+		if tpErr != nil {
+			return tpErr
+		}
+		d.AttachSourcesAtEnd(specs, trustedProxies)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -558,5 +575,175 @@ func cmdInventory(args []string) error {
 	for _, f := range findings {
 		fmt.Printf("  [%s] %s %s (%s): %s\n", f.Severity, f.Component, f.Version, f.ID, f.Summary)
 	}
+	return nil
+}
+
+func cmdStatus(args []string) error {
+	fs := flag.NewFlagSet("status", flag.ContinueOnError)
+	sockPath := fs.String("socket", "/var/run/nlkfw/admin.sock", "Unix IPC socket path")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	resp, err := sendUnixIPC(*sockPath, ipc.Request{ID: "cli-status", Op: "status"})
+	if err != nil {
+		return fmt.Errorf("failed to contact daemon at %s: %w", *sockPath, err)
+	}
+	if !resp.OK {
+		return fmt.Errorf("daemon error: %s", resp.Error)
+	}
+	return printOut(resp.Data, true)
+}
+
+func cmdBan(args []string) error {
+	fs := flag.NewFlagSet("ban", flag.ContinueOnError)
+	sockPath := fs.String("socket", "/var/run/nlkfw/admin.sock", "Unix IPC socket path")
+	dirStr := fs.String("direction", "both", "both | in")
+	ttlStr := fs.String("ttl", "1h", "duration (e.g. 1h, 24h, 0 for permanent)")
+	reason := fs.String("reason", "manual operator ban", "audit reason")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() < 1 {
+		return fmt.Errorf("usage: nlkfw ban [--ttl 1h] [--direction both|in] [--reason ...] <ip|cidr>")
+	}
+	target := fs.Arg(0)
+	pref, err := netip.ParsePrefix(target)
+	if err != nil {
+		a, aerr := netip.ParseAddr(target)
+		if aerr != nil {
+			return fmt.Errorf("invalid target IP/CIDR %q", target)
+		}
+		u := a.Unmap()
+		pref = netip.PrefixFrom(u, u.BitLen())
+	}
+	dur, err := time.ParseDuration(*ttlStr)
+	if err != nil || dur < 0 {
+		return fmt.Errorf("invalid ttl %q", *ttlStr)
+	}
+	resp, err := sendUnixIPC(*sockPath, ipc.Request{
+		ID: "cli-ban",
+		Op: "apply_ban",
+		Ban: &protocol.BanRequest{
+			Target:    pref,
+			Direction: protocol.Direction(*dirStr),
+			Duration:  dur,
+			Reason:    *reason,
+			Source:    "cli",
+		},
+	})
+	if err != nil {
+		return err
+	}
+	if !resp.OK {
+		return fmt.Errorf("ban refused: %s", resp.Error)
+	}
+	fmt.Printf("banned %s (direction=%s, ttl=%s)\n", pref, *dirStr, *ttlStr)
+	return nil
+}
+
+func cmdUnban(args []string) error {
+	fs := flag.NewFlagSet("unban", flag.ContinueOnError)
+	sockPath := fs.String("socket", "/var/run/nlkfw/admin.sock", "Unix IPC socket path")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() < 1 {
+		return fmt.Errorf("usage: nlkfw unban <ip|cidr>")
+	}
+	resp, err := sendUnixIPC(*sockPath, ipc.Request{ID: "cli-unban", Op: "remove_ban", Target: fs.Arg(0)})
+	if err != nil {
+		return err
+	}
+	if !resp.OK {
+		return fmt.Errorf("unban failed: %s", resp.Error)
+	}
+	fmt.Printf("unbanned %s\n", fs.Arg(0))
+	return nil
+}
+
+func cmdExplainIP(args []string) error {
+	fs := flag.NewFlagSet("explain-ip", flag.ContinueOnError)
+	sockPath := fs.String("socket", "/var/run/nlkfw/admin.sock", "Unix IPC socket path")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() < 1 {
+		return fmt.Errorf("usage: nlkfw explain-ip <ip>")
+	}
+	resp, err := sendUnixIPC(*sockPath, ipc.Request{ID: "cli-explain-ip", Op: "explain_ip", Target: fs.Arg(0)})
+	if err != nil {
+		return err
+	}
+	if !resp.OK {
+		return fmt.Errorf("explain-ip failed: %s", resp.Error)
+	}
+	return printOut(resp.Data, true)
+}
+
+func cmdReplay(args []string) error {
+	fs := flag.NewFlagSet("replay", flag.ContinueOnError)
+	logPath := fs.String("log", "", "path to historical log file")
+	service := fs.String("service", "httpd", "log service type (httpd, json_ja4, sshd, mail, directadmin, modsecurity, coraza)")
+	cfgPath := fs.String("config", "", "optional YAML policy file")
+	asJSON := fs.Bool("json", false, "output JSON report")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *logPath == "" {
+		return fmt.Errorf("--log is required")
+	}
+	pol := policy.DefaultPolicy()
+	if *cfgPath != "" {
+		eff, err := policy.Load(*cfgPath)
+		if err != nil {
+			return err
+		}
+		pol = eff.Policy
+	}
+	rep, err := core.ReplayLogFile(*logPath, *service, pol, nil, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		return printOut(rep, true)
+	}
+	fmt.Printf("Shadow replay: %s (service=%s, lines=%d, events=%d, protected_skipped=%d, would_ban=%d)\n",
+		rep.LogPath, rep.Service, rep.LinesRead, rep.EventsHit, rep.Protected, len(rep.WouldBan))
+	for _, wb := range rep.WouldBan {
+		fmt.Printf("  - %-18s %-8s score=%.1f layers=%d adv=%v (%s)\n", wb.IP, wb.Action, wb.Score, wb.Layers, wb.Advisories, wb.Reason)
+	}
+	return nil
+}
+
+func cmdRenderNft(args []string) error {
+	fs := flag.NewFlagSet("render-nft", flag.ContinueOnError)
+	mode := fs.String("mode", "native", "native | block_only | k8s_safe")
+	withDocker := fs.Bool("docker", false, "include sample zero-config Docker bridge & subnet rules")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	p := policy.DefaultPolicy()
+	p.Mode = *mode
+	p.Ports.Inbound.TCP = []int{22, 80, 443}
+	p.Ports.Outbound.TCP = []int{53, 80, 443}
+	p.Limits.SynFlood = policy.SynFloodConfig{Enabled: true, Rate: 100, Burst: 200}
+	p.Limits.PortFlood = []policy.PortFloodRule{{Port: 22, Proto: "tcp", Max: 6, Window: "60s", Action: "drop"}}
+	p.Limits.ConnLimit = []policy.ConnLimitRule{{Port: 80, Max: 50}}
+	wl := []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
+	bans := []protocol.BanRequest{{Target: netip.MustParsePrefix("203.0.113.5/32"), Direction: protocol.DirectionBoth, Duration: time.Hour}}
+	feeds := map[string][]netip.Prefix{"sample": {netip.MustParsePrefix("198.51.100.0/24")}}
+	var di docker.Info
+	if *withDocker {
+		di = docker.Info{
+			Detected: true,
+			Bridges:  []string{"br-a1b2c3d4e5f6", "docker0"},
+			Subnets:  []netip.Prefix{netip.MustParsePrefix("172.17.0.0/16")},
+		}
+	}
+	out, err := linuxfw.RenderNftRulesetWithDocker(p, wl, bans, feeds, *mode == "k8s_safe", di)
+	if err != nil {
+		return err
+	}
+	fmt.Print(out)
 	return nil
 }

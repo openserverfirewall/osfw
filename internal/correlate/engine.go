@@ -42,6 +42,69 @@ type IPSummary struct {
 	LastAction string     `json:"last_action"`
 }
 
+// IPExplanation breaks down every correlation factor and whitelist status for an IP.
+type IPExplanation struct {
+	IP              netip.Addr   `json:"ip"`
+	Tracked         bool         `json:"tracked"`
+	Protected       bool         `json:"protected"`
+	ProtectedOrigin string       `json:"protected_origin,omitempty"`
+	DecayedBase     float64      `json:"decayed_base"`
+	Layers          []string     `json:"layers,omitempty"`
+	Multiplier      float64      `json:"multiplier"`
+	Subnet          netip.Prefix `json:"subnet"`
+	SubnetScore     float64      `json:"subnet_score"`
+	SubnetIPs       int          `json:"subnet_ips"`
+	Recidivism      int          `json:"recidivism"`
+	EffectiveScore  float64      `json:"effective_score"`
+	TempThreshold   float64      `json:"temp_threshold"`
+	PermThreshold   float64      `json:"perm_threshold"`
+	LastAction      string       `json:"last_action"`
+}
+
+// Explain returns a full breakdown of how addr is currently scored and protected.
+func (e *Engine) Explain(addr netip.Addr, now time.Time) IPExplanation {
+	u := addr.Unmap()
+	exp := IPExplanation{
+		IP:            u,
+		Multiplier:    1.0,
+		Subnet:        subnetPrefix(u),
+		TempThreshold: e.cfg.TempBanThreshold,
+		PermThreshold: e.cfg.PermBanThreshold,
+		LastAction:    "none",
+	}
+	if e.guard != nil {
+		exp.Protected, exp.ProtectedOrigin = e.guard.IsProtectedAddr(u)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if sub, ok := e.subnets[exp.Subnet]; ok {
+		exp.SubnetScore = decayScore(sub.score, now.Sub(sub.lastSeen), e.cfg.HalfLife)
+		exp.SubnetIPs = len(sub.ips)
+	}
+	st, ok := e.ips[u]
+	if !ok {
+		return exp
+	}
+	exp.Tracked = true
+	exp.DecayedBase = decayScore(st.baseScore, now.Sub(st.lastSeen), e.cfg.HalfLife)
+	layerCutoff := now.Add(-2 * e.cfg.HalfLife)
+	for l, ts := range st.layers {
+		if !ts.Before(layerCutoff) {
+			exp.Layers = append(exp.Layers, l)
+		}
+	}
+	sort.Strings(exp.Layers)
+	exp.Multiplier = Multiplier(len(exp.Layers))
+	exp.Recidivism = st.recidivism
+	exp.LastAction = st.lastAction
+	score := exp.DecayedBase * exp.Multiplier
+	if !e.cfg.SubnetAutoBan && exp.SubnetScore >= e.cfg.SubnetThreshold && exp.SubnetIPs >= 3 {
+		score += 20.0
+	}
+	exp.EffectiveScore = score + float64(exp.Recidivism)*15.0
+	return exp
+}
+
 type ipState struct {
 	baseScore  float64
 	lastSeen   time.Time

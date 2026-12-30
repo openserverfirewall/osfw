@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"time"
 
+	linuxlogs "github.com/snowsoft/trustwall/internal/logs/linux"
 	"github.com/snowsoft/trustwall/internal/policy"
 	"github.com/snowsoft/trustwall/internal/whitelist"
 )
@@ -47,8 +48,25 @@ func (d *Daemon) Reload(eff *policy.EffectivePolicy) error {
 		entries = append(entries, pref)
 	}
 
+	trusted, err := p.ParsedTrustedProxies()
+	if err != nil {
+		return err
+	}
+	// Protect currently active admin SSH sessions across policy reloads so operators cannot lock themselves out.
+	adminPorts := []int{22}
+	for _, pt := range p.Ports.Inbound.TCP {
+		if pt == 2222 || pt == 3389 {
+			adminPorts = append(adminPorts, pt)
+		}
+	}
+	d.guard.SetActiveSessions(DiscoverActiveAdminSessions(adminPorts))
+
 	d.mu.Lock()
 	d.eff = eff
+	if p.TrustedProxies != nil {
+		d.trustedProxies = trusted
+		d.parser = linuxlogs.NewParser(trusted)
+	}
 	d.safeDrv.SetDryRun(p.DryRun)
 	d.mu.Unlock()
 

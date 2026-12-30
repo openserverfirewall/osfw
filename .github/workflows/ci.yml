@@ -16,6 +16,13 @@ jobs:
       - run: go vet ./...
       - run: go test -race -count=1 ./...
       - run: python3 -m unittest discover -s integrations/python
+      - name: Validate rendered nftables rulesets with live nft -c
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq nftables
+          go build -o /tmp/nlkfw ./cmd/nlkfw
+          /tmp/nlkfw render-nft --mode native --docker | sudo nft -c -f -
+          /tmp/nlkfw render-nft --mode k8s_safe --docker | sudo nft -c -f -
+          /tmp/nlkfw render-nft --mode block_only | sudo nft -c -f -
 
   cross-build:
     runs-on: ubuntu-latest

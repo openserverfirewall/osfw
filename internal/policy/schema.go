@@ -16,19 +16,46 @@ const CurrentSchema = "nlkfw.config.v1"
 
 // Policy is the structured, human-readable replacement for legacy csf.conf.
 type Policy struct {
-	Schema    string          `yaml:"schema" json:"schema"`
-	Extends   string          `yaml:"extends,omitempty" json:"extends,omitempty"`
-	Mode      string          `yaml:"mode" json:"mode"`
-	DryRun    bool            `yaml:"dry_run" json:"dry_run"`
-	Ports     PortsConfig     `yaml:"ports" json:"ports"`
-	Whitelist WhitelistConfig `yaml:"whitelist" json:"whitelist"`
-	Bans      BansConfig      `yaml:"bans" json:"bans"`
-	Limits    LimitsConfig    `yaml:"limits" json:"limits"`
-	GeoIP     GeoIPConfig     `yaml:"geoip" json:"geoip"`
-	Updates   UpdatesConfig   `yaml:"updates" json:"updates"`
-	Logging   LoggingConfig   `yaml:"logging" json:"logging"`
-	IPC       IPCConfig       `yaml:"ipc" json:"ipc"`
-	API       APIConfig       `yaml:"api" json:"api"`
+	Schema         string          `yaml:"schema" json:"schema"`
+	Extends        string          `yaml:"extends,omitempty" json:"extends,omitempty"`
+	Mode           string          `yaml:"mode" json:"mode"`
+	DryRun         bool            `yaml:"dry_run" json:"dry_run"`
+	TrustedProxies []string        `yaml:"trusted_proxies,omitempty" json:"trusted_proxies,omitempty"`
+	Ports          PortsConfig     `yaml:"ports" json:"ports"`
+	Whitelist      WhitelistConfig `yaml:"whitelist" json:"whitelist"`
+	Bans           BansConfig      `yaml:"bans" json:"bans"`
+	Limits         LimitsConfig    `yaml:"limits" json:"limits"`
+	GeoIP          GeoIPConfig     `yaml:"geoip" json:"geoip"`
+	Updates        UpdatesConfig   `yaml:"updates" json:"updates"`
+	Logging        LoggingConfig   `yaml:"logging" json:"logging"`
+	IPC            IPCConfig       `yaml:"ipc" json:"ipc"`
+	API            APIConfig       `yaml:"api" json:"api"`
+}
+
+// ParsedTrustedProxies parses and canonicalizes configured reverse-proxy/CDN IPs or CIDRs.
+func (p *Policy) ParsedTrustedProxies() ([]netip.Prefix, error) {
+	if len(p.TrustedProxies) == 0 {
+		return nil, nil
+	}
+	out := make([]netip.Prefix, 0, len(p.TrustedProxies))
+	for _, s := range p.TrustedProxies {
+		raw := strings.TrimSpace(s)
+		pref, err := netip.ParsePrefix(raw)
+		if err != nil {
+			a, aerr := netip.ParseAddr(raw)
+			if aerr != nil {
+				return nil, fmt.Errorf("invalid trusted_proxies entry %q", s)
+			}
+			u := a.Unmap()
+			pref = netip.PrefixFrom(u, u.BitLen())
+		}
+		cp, err := protocol.CanonicalPrefix(pref)
+		if err != nil {
+			return nil, fmt.Errorf("invalid trusted_proxies entry %q: %w", s, err)
+		}
+		out = append(out, cp)
+	}
+	return out, nil
 }
 
 type PortsConfig struct {
@@ -223,6 +250,9 @@ func (p *Policy) Validate() error {
 		if _, err := netip.ParsePrefix(s); err != nil {
 			return fmt.Errorf("invalid whitelist.k8s_protected_cidrs entry %q: %w", s, err)
 		}
+	}
+	if _, err := p.ParsedTrustedProxies(); err != nil {
+		return err
 	}
 	if !slices.Contains(validUpdateModes, p.Updates.Binary.Mode) {
 		return fmt.Errorf("invalid updates.binary.mode %q", p.Updates.Binary.Mode)

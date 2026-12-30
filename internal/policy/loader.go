@@ -148,6 +148,16 @@ func Diff(prev, next *Policy) []string {
 	out = append(out, diffPorts("ports.inbound.udp", prev.Ports.Inbound.UDP, next.Ports.Inbound.UDP)...)
 	out = append(out, diffPorts("ports.outbound.tcp", prev.Ports.Outbound.TCP, next.Ports.Outbound.TCP)...)
 	out = append(out, diffPorts("ports.outbound.udp", prev.Ports.Outbound.UDP, next.Ports.Outbound.UDP)...)
+	for _, tp := range next.TrustedProxies {
+		if !slices.Contains(prev.TrustedProxies, tp) {
+			out = append(out, fmt.Sprintf("+ trusted_proxies %s", tp))
+		}
+	}
+	for _, tp := range prev.TrustedProxies {
+		if !slices.Contains(next.TrustedProxies, tp) {
+			out = append(out, fmt.Sprintf("- trusted_proxies %s", tp))
+		}
+	}
 	if prev.GeoIP.Enabled != next.GeoIP.Enabled {
 		out = append(out, fmt.Sprintf("~ geoip.enabled: %v -> %v", prev.GeoIP.Enabled, next.GeoIP.Enabled))
 	}

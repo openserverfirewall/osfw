@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -50,6 +51,7 @@ type Daemon struct {
 	trustedProxies []netip.Prefix
 	sources        []attachedSource
 	dockerInfo     docker.Info
+	dockerDetector func() docker.Info
 	invItems       []inventory.Component
 	invFind        []advisory.Finding
 	policyRenderer PolicyRenderer
@@ -61,6 +63,47 @@ type Daemon struct {
 	stopCh    chan struct{}
 	doneCh    chan struct{}
 	started   bool
+}
+
+// SetDockerDetector registers a periodic Docker bridge/subnet discovery callback so networks
+// created after daemon startup are automatically protected and synced into nftables.
+func (d *Daemon) SetDockerDetector(fn func() docker.Info) {
+	d.mu.Lock()
+	d.dockerDetector = fn
+	d.mu.Unlock()
+}
+
+func dockerInfoEqual(a, b docker.Info) bool {
+	return a.Detected == b.Detected && slices.Equal(a.Bridges, b.Bridges) && slices.Equal(a.Subnets, b.Subnets)
+}
+
+// RefreshDocker re-runs the registered Docker detector and updates guard/ruleset only on change.
+func (d *Daemon) RefreshDocker(ctx context.Context) (bool, error) {
+	d.mu.Lock()
+	fn := d.dockerDetector
+	prev := d.dockerInfo
+	dryRun := d.eff.Policy.DryRun
+	d.mu.Unlock()
+	if fn == nil {
+		return false, nil
+	}
+	next := fn()
+	if dockerInfoEqual(prev, next) {
+		return false, nil
+	}
+	d.ProtectDocker(next)
+	if !dryRun {
+		if err := d.syncPolicyRuleset(ctx); err != nil {
+			return true, err
+		}
+	}
+	if d.auditLog != nil {
+		_, _ = d.auditLog.Append("docker", "refresh", "daemon", "", map[string]any{
+			"bridges": next.Bridges,
+			"subnets": len(next.Subnets),
+		})
+	}
+	return true, nil
 }
 
 // SetPolicyRenderer registers an optional driver-specific ruleset compiler (e.g. nftables with Docker support)
@@ -178,6 +221,8 @@ func (d *Daemon) Start(ctx context.Context) error {
 		defer pollTicker.Stop()
 		confirmTicker := time.NewTicker(1 * time.Second)
 		defer confirmTicker.Stop()
+		dockerTicker := time.NewTicker(30 * time.Second)
+		defer dockerTicker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
@@ -190,6 +235,10 @@ func (d *Daemon) Start(ctx context.Context) error {
 				d.drainEvents(time.Now().UTC())
 			case <-pollTicker.C:
 				_ = d.PollSourcesOnce(time.Now().UTC())
+			case <-dockerTicker.C:
+				if _, err := d.RefreshDocker(ctx); err != nil && d.auditLog != nil {
+					_, _ = d.auditLog.Append("docker", "refresh_error", "daemon", "", map[string]any{"error": err.Error()})
+				}
 			case <-confirmTicker.C:
 				now := time.Now().UTC()
 				if err := d.recoverPendingConfirm(ctx, now); err != nil && d.auditLog != nil {
@@ -369,6 +418,12 @@ func (d *Daemon) Handle(ctx context.Context, req ipc.Request) ipc.Response {
 			return ipc.Response{OK: false, Error: err.Error()}
 		}
 		return ipc.Response{OK: true}
+	case "explain_ip":
+		addr, err := netip.ParseAddr(req.Target)
+		if err != nil {
+			return ipc.Response{OK: false, Error: "invalid IP address"}
+		}
+		return ipc.Response{OK: true, Data: d.correlator.Explain(addr, time.Now().UTC())}
 	case "status":
 		d.mu.Lock()
 		dInfo := d.dockerInfo

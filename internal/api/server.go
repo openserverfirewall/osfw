@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/snowsoft/trustwall/internal/ipc"
+	"github.com/snowsoft/trustwall/internal/metrics"
 	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
@@ -75,8 +76,82 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/bans", s.handleBans)
 	mux.HandleFunc("/v1/events", s.handleEvents)
 	mux.HandleFunc("/v1/confirm", s.handleConfirm)
+	mux.HandleFunc("/metrics", s.handleMetrics)
 	mux.HandleFunc("/mcp", s.handleMCP)
 	return mux
+}
+
+func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
+	tok, ok := s.withAuth(w, r)
+	if !ok {
+		return
+	}
+	if !tok.HasScope(ScopeRead) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "missing read scope"})
+		return
+	}
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	resp := s.handler.Handle(r.Context(), ipc.Request{ID: "prom-metrics", Op: "status"})
+	if !resp.OK {
+		writeJSON(w, http.StatusInternalServerError, resp)
+		return
+	}
+	var snap metrics.Snapshot
+	if m, ok := resp.Data.(map[string]any); ok {
+		snap.Mode, _ = m["mode"].(string)
+		snap.DryRun, _ = m["dry_run"].(bool)
+		snap.RingLen = toInt(m["ring_len"])
+		snap.RingDropped = toUint64(m["ring_dropped"])
+		snap.TrackedIPs = toInt(m["tracked_ips"])
+		snap.RejectedBans = toUint64(m["rejected"])
+		if raw, err := json.Marshal(m["advisories"]); err == nil {
+			var list []any
+			if json.Unmarshal(raw, &list) == nil {
+				snap.AdvisoryCount = len(list)
+			}
+		}
+		if raw, err := json.Marshal(m["docker"]); err == nil {
+			var d struct {
+				Bridges []string `json:"bridges"`
+			}
+			if json.Unmarshal(raw, &d) == nil {
+				snap.DockerBridges = len(d.Bridges)
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(metrics.RenderPrometheus(snap)))
+}
+
+func toInt(v any) int {
+	switch n := v.(type) {
+	case int:
+		return n
+	case float64:
+		return int(n)
+	default:
+		return 0
+	}
+}
+
+func toUint64(v any) uint64 {
+	switch n := v.(type) {
+	case uint64:
+		return n
+	case int:
+		if n > 0 {
+			return uint64(n)
+		}
+	case float64:
+		if n > 0 {
+			return uint64(n)
+		}
+	}
+	return 0
 }
 
 func redactStatusForScope(resp ipc.Response, tok TokenEntry) ipc.Response {

@@ -145,6 +145,98 @@ func (d *Daemon) attachSources(specs []LogSourceSpec, trustedProxies []netip.Pre
 	}
 }
 
+// parseEventWithAdvisory parses a single log line using parser, advisory virtual patches,
+// leaky buckets, and EoL/CVE severity tightening. Shared cleanly between live polling and Shadow Mode replay.
+func parseEventWithAdvisory(
+	parser *linuxlogs.Parser,
+	adv *advisory.Engine,
+	buckets *detect.LeakyBucketEngine,
+	service, ln string,
+	trusted []netip.Prefix,
+	invFind []advisory.Finding,
+	now time.Time,
+) (protocol.SecurityEvent, string, bool) {
+	ev, ok := parser.ParseLine(service, ln, now)
+	advMatched := false
+	advID := ""
+	// Also catch modern CVE/.env/SSRF/PHP-CGI exploit attempts even on HTTP 404/non-200 lines.
+	if adv != nil {
+		if hit, matched := adv.MatchLineForService(service, ln); matched {
+			ip, status, iok := extractClientIPAndStatus(ln, trusted)
+			// Skip noisy synthetic bans on HTTP 200 for dual-use endpoints/query mentions.
+			if !ok && status == 200 && (hit.ID == "WP-XMLRPC" || hit.ID == "CLOUD-SSRF") {
+				matched = false
+			}
+			if matched {
+				if !ok && iok {
+					ev = protocol.SecurityEvent{
+						SourceIP:  ip,
+						Service:   service,
+						EventType: "exploit_probe",
+						Severity:  hit.Severity,
+						RawLine:   ln,
+						Timestamp: now,
+						Fields:    map[string]string{"advisory_id": hit.ID},
+					}
+					ok = true
+					advMatched = true
+					advID = hit.ID
+				} else if ok {
+					if hit.Severity > ev.Severity {
+						ev.Severity = hit.Severity
+					}
+					if ev.Fields == nil {
+						ev.Fields = make(map[string]string)
+					}
+					ev.Fields["advisory_id"] = hit.ID
+					advMatched = true
+					advID = hit.ID
+				}
+			}
+		}
+	}
+	if !ok {
+		return protocol.SecurityEvent{}, "", false
+	}
+	if ja4 := logs.ExtractJA4FromJSON([]byte(ln)); ja4 != "" {
+		if ev.Fields == nil {
+			ev.Fields = make(map[string]string)
+		}
+		ev.Fields["ja4"] = ja4
+	}
+	if buckets != nil {
+		if over, _, sev := buckets.Eval(ev, now); over && sev > ev.Severity {
+			ev.Severity = sev
+		}
+	}
+	// Keep regular single-hit severity capped at 25; advisory exploit probes cap at 35
+	// before applying any EoL/CVE virtual-patch multiplier (capped at 55 after multiplier).
+	maxSev := 25
+	if advMatched || ev.EventType == "exploit_probe" {
+		maxSev = 35
+	}
+	if ev.Severity > maxSev {
+		ev.Severity = maxSev
+	}
+	if advMatched && adv != nil && len(invFind) > 0 {
+		mult := adv.RecommendedMultiplier(service, invFind)
+		if isWebService(service) {
+			for _, comp := range []string{"php", "apache", "nginx"} {
+				if cm := adv.RecommendedMultiplier(comp, invFind); cm > mult {
+					mult = cm
+				}
+			}
+		}
+		if mult > 1.0 {
+			ev.Severity = int(math.Round(float64(ev.Severity) * mult))
+			if ev.Severity > 55 {
+				ev.Severity = 55
+			}
+		}
+	}
+	return ev, advID, true
+}
+
 // PollSourcesOnce reads newly appended lines from all attached sources and pushes parsed events into the ring buffer.
 func (d *Daemon) PollSourcesOnce(now time.Time) error {
 	d.mu.Lock()
@@ -165,80 +257,9 @@ func (d *Daemon) PollSourcesOnce(now time.Time) error {
 			continue
 		}
 		for _, ln := range lines {
-			ev, ok := parser.ParseLine(src.service, ln, now)
-			advMatched := false
-			// Also catch modern CVE/.env/SSRF/PHP-CGI exploit attempts even on HTTP 404/non-200 lines.
-			if adv != nil {
-				if hit, matched := adv.MatchLineForService(src.service, ln); matched {
-					ip, status, iok := extractClientIPAndStatus(ln, trusted)
-					// Skip noisy synthetic bans on HTTP 200 for dual-use endpoints/query mentions.
-					if !ok && status == 200 && (hit.ID == "WP-XMLRPC" || hit.ID == "CLOUD-SSRF") {
-						matched = false
-					}
-					if matched {
-						if !ok && iok {
-							ev = protocol.SecurityEvent{
-								SourceIP:  ip,
-								Service:   src.service,
-								EventType: "exploit_probe",
-								Severity:  hit.Severity,
-								RawLine:   ln,
-								Timestamp: now,
-								Fields:    map[string]string{"advisory_id": hit.ID},
-							}
-							ok = true
-							advMatched = true
-						} else if ok {
-							if hit.Severity > ev.Severity {
-								ev.Severity = hit.Severity
-							}
-							if ev.Fields == nil {
-								ev.Fields = make(map[string]string)
-							}
-							ev.Fields["advisory_id"] = hit.ID
-							advMatched = true
-						}
-					}
-				}
-			}
+			ev, _, ok := parseEventWithAdvisory(parser, adv, buckets, src.service, ln, trusted, invFind, now)
 			if !ok {
 				continue
-			}
-			if ja4 := logs.ExtractJA4FromJSON([]byte(ln)); ja4 != "" {
-				if ev.Fields == nil {
-					ev.Fields = make(map[string]string)
-				}
-				ev.Fields["ja4"] = ja4
-			}
-			if buckets != nil {
-				if over, _, sev := buckets.Eval(ev, now); over && sev > ev.Severity {
-					ev.Severity = sev
-				}
-			}
-			// Keep regular single-hit severity capped at 25; advisory exploit probes cap at 35
-			// before applying any EoL/CVE virtual-patch multiplier (capped at 55 after multiplier).
-			maxSev := 25
-			if advMatched || ev.EventType == "exploit_probe" {
-				maxSev = 35
-			}
-			if ev.Severity > maxSev {
-				ev.Severity = maxSev
-			}
-			if advMatched && adv != nil && len(invFind) > 0 {
-				mult := adv.RecommendedMultiplier(src.service, invFind)
-				if isWebService(src.service) {
-					for _, comp := range []string{"php", "apache", "nginx"} {
-						if cm := adv.RecommendedMultiplier(comp, invFind); cm > mult {
-							mult = cm
-						}
-					}
-				}
-				if mult > 1.0 {
-					ev.Severity = int(math.Round(float64(ev.Severity) * mult))
-					if ev.Severity > 55 {
-						ev.Severity = 55
-					}
-				}
 			}
 			d.ring.Push(ev)
 		}
