@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/nlksoft/nlkfw/internal/updater"
 )
@@ -103,6 +104,9 @@ func cmdMerge(args []string) error {
 		return err
 	}
 	sigFiles := fs.Args()
+	if *inPath == "" || *outPath == "" || len(sigFiles) == 0 {
+		return fmt.Errorf("--in, --out, and at least one signature file are required")
+	}
 	raw, err := os.ReadFile(*inPath)
 	if err != nil {
 		return err
@@ -112,9 +116,14 @@ func cmdMerge(args []string) error {
 		return err
 	}
 	var merged []updater.Signature
-	if existing, ok := obj["signatures"]; ok {
-		b, _ := json.Marshal(existing)
-		_ = json.Unmarshal(b, &merged)
+	if existing, ok := obj["signatures"]; ok && existing != nil {
+		b, err := json.Marshal(existing)
+		if err != nil {
+			return fmt.Errorf("re-marshal existing signatures: %w", err)
+		}
+		if err := json.Unmarshal(b, &merged); err != nil {
+			return fmt.Errorf("parse existing signatures: %w", err)
+		}
 	}
 	seen := make(map[string]bool)
 	for _, s := range merged {
@@ -150,13 +159,16 @@ func cmdVerify(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if *inPath == "" || *rootPath == "" {
+		return fmt.Errorf("--in and --root are required")
+	}
 	rootRaw, err := os.ReadFile(*rootPath)
 	if err != nil {
 		return err
 	}
-	var root updater.TrustRoot
-	if err := json.Unmarshal(rootRaw, &root); err != nil {
-		return err
+	root, err := updater.VerifyTrustRootBytes(rootRaw, time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("invalid trust root: %w", err)
 	}
 	raw, err := os.ReadFile(*inPath)
 	if err != nil {

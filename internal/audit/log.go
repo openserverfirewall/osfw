@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -156,8 +157,13 @@ func verifyFile(path string) (verifyResult, error) {
 			continue
 		}
 		var e Entry
-		if err := json.Unmarshal([]byte(raw), &e); err != nil {
+		dec := json.NewDecoder(strings.NewReader(raw))
+		dec.UseNumber()
+		if err := dec.Decode(&e); err != nil {
 			return verifyResult{}, fmt.Errorf("line %d invalid JSON: %w", lineNo, err)
+		}
+		if err := dec.Decode(&struct{}{}); err != io.EOF {
+			return verifyResult{}, fmt.Errorf("line %d trailing JSON data", lineNo)
 		}
 		if e.Seq != expectedSeq {
 			return verifyResult{}, fmt.Errorf("line %d seq mismatch: got %d want %d", lineNo, e.Seq, expectedSeq)

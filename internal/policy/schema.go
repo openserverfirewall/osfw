@@ -2,6 +2,8 @@ package policy
 
 import (
 	"fmt"
+	"math"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
@@ -231,10 +233,37 @@ func (p *Policy) Validate() error {
 			return fmt.Errorf("invalid updates.binary.soak_period %q", p.Updates.Binary.SoakPeriod)
 		}
 	}
-	if p.Updates.Feeds.MaxDeltaRatio < 0 {
+	if math.IsNaN(p.Updates.Feeds.MaxDeltaRatio) || math.IsInf(p.Updates.Feeds.MaxDeltaRatio, 0) || p.Updates.Feeds.MaxDeltaRatio < 0 {
 		return fmt.Errorf("invalid updates.feeds.max_delta_ratio %v", p.Updates.Feeds.MaxDeltaRatio)
 	}
+	if p.Updates.Feeds.MaxEntries < 0 || p.Updates.Feeds.MaxRegexLen < 0 || p.Updates.Feeds.MaxSignatures < 0 {
+		return fmt.Errorf("feed limits cannot be negative")
+	}
+	for _, pf := range p.Limits.PortFlood {
+		if pf.Port < 1 || pf.Port > 65535 || pf.Max <= 0 {
+			return fmt.Errorf("invalid limits.portflood rule port=%d max=%d", pf.Port, pf.Max)
+		}
+		if pf.Proto != "tcp" && pf.Proto != "udp" {
+			return fmt.Errorf("invalid limits.portflood proto %q", pf.Proto)
+		}
+		if pf.Window != "" {
+			if d, err := time.ParseDuration(pf.Window); err != nil || d <= 0 {
+				return fmt.Errorf("invalid limits.portflood window %q", pf.Window)
+			}
+		}
+	}
+	for _, cl := range p.Limits.ConnLimit {
+		if cl.Port < 1 || cl.Port > 65535 || cl.Max <= 0 {
+			return fmt.Errorf("invalid limits.connlimit rule port=%d max=%d", cl.Port, cl.Max)
+		}
+	}
+	if p.Limits.SynFlood.Enabled && (p.Limits.SynFlood.Rate <= 0 || p.Limits.SynFlood.Burst <= 0) {
+		return fmt.Errorf("limits.synflood rate and burst must be positive when enabled")
+	}
 	if p.API.Enabled {
+		if _, _, err := net.SplitHostPort(p.API.Listen); err != nil {
+			return fmt.Errorf("invalid api.listen %q: %w", p.API.Listen, err)
+		}
 		if len(p.API.AllowedIPs) == 0 {
 			return fmt.Errorf("api.allowed_ips must be non-empty when api.enabled is true")
 		}

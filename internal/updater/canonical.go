@@ -4,13 +4,24 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"sort"
 )
+
+func marshalNoEscape(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
 
 // CanonicalJSONWithoutSignatures serializes v into deterministic compact JSON with
 // recursively sorted object keys and without any top-level "signatures" field.
 func CanonicalJSONWithoutSignatures(v any) ([]byte, error) {
-	raw, err := json.Marshal(v)
+	raw, err := marshalNoEscape(v)
 	if err != nil {
 		return nil, fmt.Errorf("marshal for canonicalization: %w", err)
 	}
@@ -18,13 +29,17 @@ func CanonicalJSONWithoutSignatures(v any) ([]byte, error) {
 }
 
 // CanonicalJSONBytesWithoutSignatures normalizes raw JSON bytes into deterministic compact
-// JSON with sorted keys and strips the top-level "signatures" field.
+// JSON with sorted keys, rejects trailing JSON tokens, disables HTML escaping, and strips
+// the top-level "signatures" field.
 func CanonicalJSONBytesWithoutSignatures(raw []byte) ([]byte, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var generic any
 	if err := dec.Decode(&generic); err != nil {
 		return nil, fmt.Errorf("decode JSON for canonicalization: %w", err)
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return nil, fmt.Errorf("canonical payload contains trailing JSON data")
 	}
 	obj, ok := generic.(map[string]any)
 	if !ok {
@@ -52,7 +67,7 @@ func writeCanonical(buf *bytes.Buffer, v any) error {
 			if i > 0 {
 				buf.WriteByte(',')
 			}
-			kb, err := json.Marshal(k)
+			kb, err := marshalNoEscape(k)
 			if err != nil {
 				return err
 			}
@@ -80,7 +95,7 @@ func writeCanonical(buf *bytes.Buffer, v any) error {
 		buf.WriteString(val.String())
 		return nil
 	default:
-		b, err := json.Marshal(val)
+		b, err := marshalNoEscape(val)
 		if err != nil {
 			return err
 		}

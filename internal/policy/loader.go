@@ -1,7 +1,9 @@
 package policy
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"sort"
@@ -43,6 +45,15 @@ func Load(path string) (*EffectivePolicy, error) {
 	return LoadBytes(data, path)
 }
 
+func decodeStrictYAML(data []byte, dst any) error {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(dst); err != nil && err != io.EOF {
+		return err
+	}
+	return nil
+}
+
 // LoadBytes parses YAML policy bytes, applies optional profile inheritance, and validates the result.
 func LoadBytes(data []byte, origin string) (*EffectivePolicy, error) {
 	base := DefaultPolicy()
@@ -75,13 +86,13 @@ func LoadBytes(data []byte, origin string) (*EffectivePolicy, error) {
 		if err := yaml.Unmarshal(profData, &rawProf); err != nil {
 			return nil, fmt.Errorf("parse built-in profile %q: %w", ext, err)
 		}
-		if err := yaml.Unmarshal(profData, &base); err != nil {
+		if err := decodeStrictYAML(profData, &base); err != nil {
 			return nil, fmt.Errorf("decode built-in profile %q: %w", ext, err)
 		}
 		recordMap(sources, "", rawProf, "profile:"+ext)
 	}
 
-	if err := yaml.Unmarshal(data, &base); err != nil {
+	if err := decodeStrictYAML(data, &base); err != nil {
 		return nil, fmt.Errorf("decode YAML %q: %w", origin, err)
 	}
 	recordMap(sources, "", rawUser, "file:"+origin)

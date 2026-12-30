@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/netip"
 	"regexp"
 	"strings"
@@ -17,11 +18,9 @@ import (
 	"github.com/nlksoft/nlkfw/pkg/protocol"
 )
 
-// VerifyBinaryManifest verifies schema, monotonicity, expiry, M-of-N Ed25519 signatures,
-// and client-persisted first_seen_at soak period (preventing backdating attacks).
-// Returns (ready, nil) when cryptographically valid; ready=false means still soaking.
-func VerifyBinaryManifest(
+func verifyBinaryManifestWithPayload(
 	m *BinaryManifest,
+	payload []byte,
 	root *TrustRoot,
 	pol BinaryPolicy,
 	currentSeq uint64,
@@ -45,11 +44,6 @@ func VerifyBinaryManifest(
 	}
 	if !m.ExpiresAt.After(now) {
 		return false, fmt.Errorf("manifest expired at %s (possible freeze attack)", m.ExpiresAt.Format(time.RFC3339))
-	}
-
-	payload, err := CanonicalJSONWithoutSignatures(m)
-	if err != nil {
-		return false, err
 	}
 	if err := VerifyThreshold(payload, m.Signatures, root.RootKeys, root.Threshold); err != nil {
 		return false, fmt.Errorf("binary manifest quorum failed: %w", err)
@@ -76,9 +70,61 @@ func VerifyBinaryManifest(
 	return true, nil
 }
 
-// VerifyArtifactBytes validates exact size and SHA-256 digest of a downloaded binary.
+// VerifyBinaryManifest verifies a BinaryManifest struct re-serialized canonically.
+func VerifyBinaryManifest(
+	m *BinaryManifest,
+	root *TrustRoot,
+	pol BinaryPolicy,
+	currentSeq uint64,
+	firstSeenAt time.Time,
+	now time.Time,
+) (bool, error) {
+	if m == nil {
+		return false, errors.New("manifest is required")
+	}
+	payload, err := CanonicalJSONWithoutSignatures(m)
+	if err != nil {
+		return false, err
+	}
+	return verifyBinaryManifestWithPayload(m, payload, root, pol, currentSeq, firstSeenAt, now)
+}
+
+// VerifyBinaryManifestBytes strictly decodes raw JSON and verifies signatures over the
+// exact original JSON payload (avoiding struct omitempty/timestamp drift).
+func VerifyBinaryManifestBytes(
+	rawJSON []byte,
+	root *TrustRoot,
+	pol BinaryPolicy,
+	currentSeq uint64,
+	firstSeenAt time.Time,
+	now time.Time,
+) (*BinaryManifest, bool, error) {
+	dec := json.NewDecoder(bytes.NewReader(rawJSON))
+	dec.DisallowUnknownFields()
+	var m BinaryManifest
+	if err := dec.Decode(&m); err != nil {
+		return nil, false, fmt.Errorf("strict binary manifest decode failed: %w", err)
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return nil, false, errors.New("binary manifest contains trailing JSON data")
+	}
+	payload, err := CanonicalJSONBytesWithoutSignatures(rawJSON)
+	if err != nil {
+		return nil, false, err
+	}
+	ready, err := verifyBinaryManifestWithPayload(&m, payload, root, pol, currentSeq, firstSeenAt, now)
+	if err != nil {
+		return nil, false, err
+	}
+	return &m, ready, nil
+}
+
+// VerifyArtifactBytes validates exact positive size and SHA-256 digest of a downloaded binary.
 func VerifyArtifactBytes(data []byte, expected Artifact) error {
-	if expected.Size > 0 && int64(len(data)) != expected.Size {
+	if expected.Size <= 0 {
+		return fmt.Errorf("artifact size must be positive, got %d", expected.Size)
+	}
+	if int64(len(data)) != expected.Size {
 		return fmt.Errorf("artifact size mismatch: got %d want %d", len(data), expected.Size)
 	}
 	sum := sha256.Sum256(data)
@@ -91,7 +137,7 @@ func VerifyArtifactBytes(data []byte, expected Artifact) error {
 }
 
 // VerifyFeedBundle strictly validates a Channel 1 deny-CIDR/RE2 feed bundle.
-// Unknown fields (allowlist, exemptions, profile, exec) are rejected immediately.
+// Unknown fields (allowlist, exemptions, profile, exec) and trailing JSON are rejected immediately.
 func VerifyFeedBundle(
 	rawJSON []byte,
 	root *TrustRoot,
@@ -110,6 +156,9 @@ func VerifyFeedBundle(
 	if err := dec.Decode(&b); err != nil {
 		return nil, fmt.Errorf("strict feed decode failed: %w", err)
 	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return nil, errors.New("feed bundle contains trailing JSON data")
+	}
 	if b.Schema != FeedSchema {
 		return nil, fmt.Errorf("unsupported feed schema %q", b.Schema)
 	}
@@ -123,7 +172,6 @@ func VerifyFeedBundle(
 		return nil, fmt.Errorf("feed expired at %s", b.ExpiresAt.Format(time.RFC3339))
 	}
 
-	// Verify delegated feed key signatures (never root-only bypass)
 	payload, err := CanonicalJSONBytesWithoutSignatures(rawJSON)
 	if err != nil {
 		return nil, err
@@ -135,7 +183,6 @@ func VerifyFeedBundle(
 	if pol.MaxEntries > 0 && len(b.DenyCIDRs) > pol.MaxEntries {
 		return nil, fmt.Errorf("feed exceeds max_entries (%d > %d)", len(b.DenyCIDRs), pol.MaxEntries)
 	}
-	// Delta-ratio guard applies only once feed is populated (0 -> N bootstrap avoids divide-by-zero).
 	if prevEntryCount > 0 && pol.MaxDeltaRatio > 0 && len(b.DenyCIDRs) > prevEntryCount {
 		growth := float64(len(b.DenyCIDRs)-prevEntryCount) / float64(prevEntryCount)
 		if growth > pol.MaxDeltaRatio {
@@ -164,6 +211,12 @@ func VerifyFeedBundle(
 	}
 	compiled := make([]CompiledRule, 0, len(b.Rules))
 	for _, r := range b.Rules {
+		if strings.TrimSpace(r.ID) == "" {
+			return nil, errors.New("feed rule id cannot be empty")
+		}
+		if r.Pattern == "" {
+			return nil, fmt.Errorf("rule %q pattern cannot be empty", r.ID)
+		}
 		if pol.MaxRegexLen > 0 && len(r.Pattern) > pol.MaxRegexLen {
 			return nil, fmt.Errorf("rule %q pattern length %d exceeds max %d", r.ID, len(r.Pattern), pol.MaxRegexLen)
 		}

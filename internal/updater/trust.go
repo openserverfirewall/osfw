@@ -1,10 +1,13 @@
 package updater
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 )
 
@@ -59,6 +62,12 @@ func VerifyThreshold(payload []byte, sigs []Signature, allowed []KeyEntry, thres
 	}
 	keyMap := make(map[string]ed25519.PublicKey, len(allowed))
 	for _, entry := range allowed {
+		if entry.KeyID == "" {
+			return errors.New("allowed key entry missing key_id")
+		}
+		if _, dup := keyMap[entry.KeyID]; dup {
+			return fmt.Errorf("duplicate key_id %q in allowed key list", entry.KeyID)
+		}
 		pubBytes, err := base64.StdEncoding.DecodeString(entry.PublicKey)
 		if err != nil || len(pubBytes) != ed25519.PublicKeySize {
 			return fmt.Errorf("invalid public key for key_id %q", entry.KeyID)
@@ -94,8 +103,7 @@ func VerifyThreshold(payload []byte, sigs []Signature, allowed []KeyEntry, thres
 	return nil
 }
 
-// VerifySelf checks that a TrustRoot is properly formed and signed by its own M-of-N keys.
-func (r *TrustRoot) VerifySelf() error {
+func (r *TrustRoot) validateFields() error {
 	if r.Schema != RootSchema {
 		return fmt.Errorf("unsupported root schema %q", r.Schema)
 	}
@@ -105,11 +113,53 @@ func (r *TrustRoot) VerifySelf() error {
 	if r.Threshold <= 0 || r.Threshold > len(r.RootKeys) {
 		return fmt.Errorf("invalid root threshold %d for %d keys", r.Threshold, len(r.RootKeys))
 	}
+	if r.EmergencyThreshold != 0 && (r.EmergencyThreshold < r.Threshold || r.EmergencyThreshold > len(r.RootKeys)) {
+		return fmt.Errorf("invalid emergency_threshold %d for %d root keys", r.EmergencyThreshold, len(r.RootKeys))
+	}
+	if len(r.FeedKeys) > 0 && (r.FeedThreshold <= 0 || r.FeedThreshold > len(r.FeedKeys)) {
+		return fmt.Errorf("invalid feed_threshold %d for %d feed keys", r.FeedThreshold, len(r.FeedKeys))
+	}
+	return nil
+}
+
+// VerifySelf checks that a TrustRoot is properly formed and signed by its own M-of-N keys.
+func (r *TrustRoot) VerifySelf() error {
+	if err := r.validateFields(); err != nil {
+		return err
+	}
 	payload, err := CanonicalJSONWithoutSignatures(r)
 	if err != nil {
 		return err
 	}
 	return VerifyThreshold(payload, r.Signatures, r.RootKeys, r.Threshold)
+}
+
+// VerifyTrustRootBytes strictly decodes raw JSON, verifies canonical self-signature,
+// and checks expiration against now.
+func VerifyTrustRootBytes(rawJSON []byte, now time.Time) (*TrustRoot, error) {
+	dec := json.NewDecoder(bytes.NewReader(rawJSON))
+	dec.DisallowUnknownFields()
+	var r TrustRoot
+	if err := dec.Decode(&r); err != nil {
+		return nil, fmt.Errorf("strict trust root decode failed: %w", err)
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return nil, errors.New("trust root contains trailing JSON data")
+	}
+	if err := r.validateFields(); err != nil {
+		return nil, err
+	}
+	if !r.ExpiresAt.After(now) {
+		return nil, fmt.Errorf("trust root expired at %s", r.ExpiresAt.Format(time.RFC3339))
+	}
+	payload, err := CanonicalJSONBytesWithoutSignatures(rawJSON)
+	if err != nil {
+		return nil, err
+	}
+	if err := VerifyThreshold(payload, r.Signatures, r.RootKeys, r.Threshold); err != nil {
+		return nil, fmt.Errorf("trust root self-verification failed: %w", err)
+	}
+	return &r, nil
 }
 
 // RotateTrustRoot validates a transition from current to next root:

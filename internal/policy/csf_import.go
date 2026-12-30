@@ -43,6 +43,7 @@ func stripInlineComment(line string) string {
 
 func parsePortList(val string) ([]int, error) {
 	var out []int
+	seen := make(map[int]bool)
 	val = strings.TrimSpace(val)
 	if val == "" {
 		return out, nil
@@ -60,7 +61,8 @@ func parsePortList(val string) ([]int, error) {
 				return nil, fmt.Errorf("invalid port range %q", tok)
 			}
 			for p := start; p <= end; p++ {
-				if !slices.Contains(out, p) {
+				if !seen[p] {
+					seen[p] = true
 					out = append(out, p)
 				}
 			}
@@ -69,7 +71,8 @@ func parsePortList(val string) ([]int, error) {
 			if err != nil || p < 1 || p > 65535 {
 				return nil, fmt.Errorf("invalid port %q", tok)
 			}
-			if !slices.Contains(out, p) {
+			if !seen[p] {
+				seen[p] = true
 				out = append(out, p)
 			}
 		}
@@ -82,8 +85,9 @@ func parseCSFTargetLine(line string) (string, bool) {
 	if line == "" {
 		return "", false
 	}
-	// Handle pipe syntax e.g. tcp|in|d=22|s=198.51.100.10
+	// Handle pipe syntax e.g. tcp|in|d=22|s=198.51.100.10 (always prefer s= over d=).
 	if strings.Contains(line, "|") {
+		var destCandidate string
 		for _, part := range strings.Split(line, "|") {
 			part = strings.TrimSpace(part)
 			if strings.HasPrefix(part, "s=") {
@@ -92,12 +96,14 @@ func parseCSFTargetLine(line string) (string, bool) {
 			if strings.HasPrefix(part, "d=") {
 				cand := strings.TrimPrefix(part, "d=")
 				if _, err := netip.ParseAddr(cand); err == nil {
-					return cand, true
-				}
-				if _, err := netip.ParsePrefix(cand); err == nil {
-					return cand, true
+					destCandidate = cand
+				} else if _, err := netip.ParsePrefix(cand); err == nil {
+					destCandidate = cand
 				}
 			}
+		}
+		if destCandidate != "" {
+			return destCandidate, true
 		}
 		return "", false
 	}
@@ -178,67 +184,114 @@ func ImportCSF(csfDir string) (*ImportReport, error) {
 			rep.Mapped = append(rep.Mapped, "UDP_OUT -> ports.outbound.udp")
 		case "TCP6_IN":
 			ports, err := parsePortList(val)
-			if err == nil {
-				for _, port := range ports {
-					if !slices.Contains(rep.Policy.Ports.Inbound.TCP, port) {
-						rep.Policy.Ports.Inbound.TCP = append(rep.Policy.Ports.Inbound.TCP, port)
-					}
-				}
-				rep.Mapped = append(rep.Mapped, "TCP6_IN -> ports.inbound.tcp")
+			if err != nil {
+				rep.Warnings = append(rep.Warnings, fmt.Sprintf("TCP6_IN: %v", err))
+				continue
 			}
+			for _, port := range ports {
+				if !slices.Contains(rep.Policy.Ports.Inbound.TCP, port) {
+					rep.Policy.Ports.Inbound.TCP = append(rep.Policy.Ports.Inbound.TCP, port)
+				}
+			}
+			rep.Mapped = append(rep.Mapped, "TCP6_IN -> ports.inbound.tcp")
 		case "TCP6_OUT":
 			ports, err := parsePortList(val)
-			if err == nil {
-				for _, port := range ports {
-					if !slices.Contains(rep.Policy.Ports.Outbound.TCP, port) {
-						rep.Policy.Ports.Outbound.TCP = append(rep.Policy.Ports.Outbound.TCP, port)
-					}
-				}
-				rep.Mapped = append(rep.Mapped, "TCP6_OUT -> ports.outbound.tcp")
+			if err != nil {
+				rep.Warnings = append(rep.Warnings, fmt.Sprintf("TCP6_OUT: %v", err))
+				continue
 			}
+			for _, port := range ports {
+				if !slices.Contains(rep.Policy.Ports.Outbound.TCP, port) {
+					rep.Policy.Ports.Outbound.TCP = append(rep.Policy.Ports.Outbound.TCP, port)
+				}
+			}
+			rep.Mapped = append(rep.Mapped, "TCP6_OUT -> ports.outbound.tcp")
+		case "UDP6_IN":
+			ports, err := parsePortList(val)
+			if err != nil {
+				rep.Warnings = append(rep.Warnings, fmt.Sprintf("UDP6_IN: %v", err))
+				continue
+			}
+			for _, port := range ports {
+				if !slices.Contains(rep.Policy.Ports.Inbound.UDP, port) {
+					rep.Policy.Ports.Inbound.UDP = append(rep.Policy.Ports.Inbound.UDP, port)
+				}
+			}
+			rep.Mapped = append(rep.Mapped, "UDP6_IN -> ports.inbound.udp")
+		case "UDP6_OUT":
+			ports, err := parsePortList(val)
+			if err != nil {
+				rep.Warnings = append(rep.Warnings, fmt.Sprintf("UDP6_OUT: %v", err))
+				continue
+			}
+			for _, port := range ports {
+				if !slices.Contains(rep.Policy.Ports.Outbound.UDP, port) {
+					rep.Policy.Ports.Outbound.UDP = append(rep.Policy.Ports.Outbound.UDP, port)
+				}
+			}
+			rep.Mapped = append(rep.Mapped, "UDP6_OUT -> ports.outbound.udp")
 		case "PORTFLOOD":
 			for _, item := range strings.Split(val, ",") {
-				parts := strings.Split(strings.TrimSpace(item), ";")
+				item = strings.TrimSpace(item)
+				if item == "" {
+					continue
+				}
+				parts := strings.Split(item, ";")
 				if len(parts) != 4 {
+					rep.Warnings = append(rep.Warnings, fmt.Sprintf("PORTFLOOD malformed entry %q", item))
 					continue
 				}
 				port, e1 := strconv.Atoi(parts[0])
 				hit, e2 := strconv.Atoi(parts[2])
 				win, e3 := strconv.Atoi(parts[3])
-				if e1 == nil && e2 == nil && e3 == nil {
-					rep.Policy.Limits.PortFlood = append(rep.Policy.Limits.PortFlood, PortFloodRule{
-						Port:   port,
-						Proto:  strings.ToLower(parts[1]),
-						Max:    hit,
-						Window: fmt.Sprintf("%ds", win),
-						Action: "temp_ban",
-					})
+				if e1 != nil || e2 != nil || e3 != nil || port < 1 || port > 65535 || hit <= 0 || win <= 0 {
+					rep.Warnings = append(rep.Warnings, fmt.Sprintf("PORTFLOOD invalid entry %q", item))
+					continue
 				}
+				rep.Policy.Limits.PortFlood = append(rep.Policy.Limits.PortFlood, PortFloodRule{
+					Port:   port,
+					Proto:  strings.ToLower(parts[1]),
+					Max:    hit,
+					Window: fmt.Sprintf("%ds", win),
+					Action: "temp_ban",
+				})
 			}
 			rep.Mapped = append(rep.Mapped, "PORTFLOOD -> limits.portflood")
 		case "CONNLIMIT":
 			for _, item := range strings.Split(val, ",") {
-				parts := strings.Split(strings.TrimSpace(item), ";")
+				item = strings.TrimSpace(item)
+				if item == "" {
+					continue
+				}
+				parts := strings.Split(item, ";")
 				if len(parts) != 2 {
+					rep.Warnings = append(rep.Warnings, fmt.Sprintf("CONNLIMIT malformed entry %q", item))
 					continue
 				}
 				port, e1 := strconv.Atoi(parts[0])
 				maxC, e2 := strconv.Atoi(parts[1])
-				if e1 == nil && e2 == nil {
-					rep.Policy.Limits.ConnLimit = append(rep.Policy.Limits.ConnLimit, ConnLimitRule{
-						Port: port,
-						Max:  maxC,
-					})
+				if e1 != nil || e2 != nil || port < 1 || port > 65535 || maxC <= 0 {
+					rep.Warnings = append(rep.Warnings, fmt.Sprintf("CONNLIMIT invalid entry %q", item))
+					continue
 				}
+				rep.Policy.Limits.ConnLimit = append(rep.Policy.Limits.ConnLimit, ConnLimitRule{
+					Port: port,
+					Max:  maxC,
+				})
 			}
 			rep.Mapped = append(rep.Mapped, "CONNLIMIT -> limits.connlimit")
 		case "SYNFLOOD":
-			if val == "1" {
+			switch val {
+			case "1":
 				rep.Policy.Limits.SynFlood.Enabled = true
 				rep.Policy.Limits.SynFlood.Rate = 100
 				rep.Policy.Limits.SynFlood.Burst = 30
+				rep.Mapped = append(rep.Mapped, "SYNFLOOD -> limits.synflood")
+			case "0", "":
+				rep.Mapped = append(rep.Mapped, "SYNFLOOD -> limits.synflood (disabled)")
+			default:
+				rep.Warnings = append(rep.Warnings, fmt.Sprintf("SYNFLOOD unexpected value %q", val))
 			}
-			rep.Mapped = append(rep.Mapped, "SYNFLOOD -> limits.synflood")
 		case "CC_DENY":
 			if c := parseCountries(val); len(c) > 0 {
 				rep.Policy.GeoIP.DenyCountries = c
@@ -254,35 +307,42 @@ func ImportCSF(csfDir string) (*ImportReport, error) {
 		case "TESTING":
 			rep.Mapped = append(rep.Mapped, "TESTING -> dry_run (always forced true after import)")
 		default:
-			if strings.HasPrefix(key, "LF_") {
-				rep.Mapped = append(rep.Mapped, key+" (recorded for M2 detection tuning)")
-			} else {
-				rep.ManualReview = append(rep.ManualReview, fmt.Sprintf("%s=%s", key, val))
-			}
+			rep.ManualReview = append(rep.ManualReview, fmt.Sprintf("%s=%s", key, val))
 		}
 	}
 
 	// Import allow/ignore lists
 	for _, fn := range []string{"csf.allow", "csf.ignore"} {
 		fpath := filepath.Join(csfDir, fn)
-		if b, err := os.ReadFile(fpath); err == nil {
-			for _, ln := range strings.Split(cleanContent(b), "\n") {
-				target, ok := parseCSFTargetLine(ln)
-				if !ok {
-					continue
-				}
-				if _, err := netip.ParseAddr(target); err == nil {
-					if !slices.Contains(rep.Policy.Whitelist.StaticIPs, target) {
-						rep.Policy.Whitelist.StaticIPs = append(rep.Policy.Whitelist.StaticIPs, target)
-					}
-				} else if _, err := netip.ParsePrefix(target); err == nil {
-					if !slices.Contains(rep.Policy.Whitelist.StaticCIDRs, target) {
-						rep.Policy.Whitelist.StaticCIDRs = append(rep.Policy.Whitelist.StaticCIDRs, target)
-					}
-				}
+		b, err := os.ReadFile(fpath)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				rep.Warnings = append(rep.Warnings, fmt.Sprintf("read %s: %v", fn, err))
 			}
-			rep.Mapped = append(rep.Mapped, fn+" -> whitelist")
+			continue
 		}
+		for _, ln := range strings.Split(cleanContent(b), "\n") {
+			if stripInlineComment(ln) == "" {
+				continue
+			}
+			target, ok := parseCSFTargetLine(ln)
+			if !ok {
+				rep.Warnings = append(rep.Warnings, fmt.Sprintf("%s unparseable line %q", fn, strings.TrimSpace(ln)))
+				continue
+			}
+			if _, err := netip.ParseAddr(target); err == nil {
+				if !slices.Contains(rep.Policy.Whitelist.StaticIPs, target) {
+					rep.Policy.Whitelist.StaticIPs = append(rep.Policy.Whitelist.StaticIPs, target)
+				}
+			} else if _, err := netip.ParsePrefix(target); err == nil {
+				if !slices.Contains(rep.Policy.Whitelist.StaticCIDRs, target) {
+					rep.Policy.Whitelist.StaticCIDRs = append(rep.Policy.Whitelist.StaticCIDRs, target)
+				}
+			} else {
+				rep.Warnings = append(rep.Warnings, fmt.Sprintf("%s skipped invalid target %q", fn, target))
+			}
+		}
+		rep.Mapped = append(rep.Mapped, fn+" -> whitelist")
 	}
 
 	// Flag auxiliary CSF files requiring manual review
@@ -296,5 +356,8 @@ func ImportCSF(csfDir string) (*ImportReport, error) {
 		rep.Mapped = append(rep.Mapped, "csf.deny (seed into dynamic bans on first live apply)")
 	}
 
+	if err := rep.Policy.Validate(); err != nil {
+		return nil, fmt.Errorf("imported CSF policy failed validation: %w", err)
+	}
 	return rep, nil
 }

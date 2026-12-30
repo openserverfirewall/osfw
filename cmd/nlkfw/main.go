@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -174,6 +176,7 @@ func cmdUpdate(args []string) error {
 	}
 	sub := args[0]
 	fs := flag.NewFlagSet("update "+sub, flag.ContinueOnError)
+	cfgPath := fs.String("config", "", "policy YAML file path (required for verify to load whitelist & update policy)")
 	statePath := fs.String("state", "state.json", "state file path")
 	rootPath := fs.String("root", "", "trust_roots.json path")
 	manifestPath := fs.String("manifest", "", "manifest or feed JSON path")
@@ -190,48 +193,87 @@ func cmdUpdate(args []string) error {
 		}
 		return printOut(st.Get().Updater, *asJSON)
 	case "verify":
+		if *rootPath == "" || *manifestPath == "" {
+			return fmt.Errorf("--root and --manifest are required")
+		}
+		now := time.Now().UTC()
 		rootRaw, err := os.ReadFile(*rootPath)
 		if err != nil {
 			return err
 		}
-		var root updater.TrustRoot
-		if err := json.Unmarshal(rootRaw, &root); err != nil {
-			return err
+		root, err := updater.VerifyTrustRootBytes(rootRaw, now)
+		if err != nil {
+			return fmt.Errorf("invalid trust root: %w", err)
 		}
 		raw, err := os.ReadFile(*manifestPath)
 		if err != nil {
 			return err
 		}
-		if *channel == "feed" {
-			g, err := whitelist.New(whitelist.Config{IncludeLoopback: true})
+		pol := policy.DefaultPolicy()
+		if *cfgPath != "" {
+			eff, err := policy.Load(*cfgPath)
 			if err != nil {
 				return err
 			}
-			vf, err := updater.VerifyFeedBundle(raw, &root, g, updater.FeedPolicy{
-				MaxEntries:    250000,
-				MaxDeltaRatio: 0.5,
-				MaxRegexLen:   512,
-				MaxSignatures: 5000,
-			}, 0, 0, time.Now().UTC())
-			if err != nil {
-				return err
-			}
-			return printOut(map[string]any{"valid": true, "feed": vf.FeedName, "version": vf.Version, "cidrs": len(vf.DenyCIDRs)}, *asJSON)
-		}
-		var m updater.BinaryManifest
-		if err := json.Unmarshal(raw, &m); err != nil {
-			return err
+			pol = eff.Policy
 		}
 		st, err := store.Open(*statePath)
 		if err != nil {
 			return err
 		}
 		snap := st.Get()
-		ready, err := updater.VerifyBinaryManifest(&m, &root, updater.BinaryPolicy{
-			SoakPeriod:           72 * time.Hour,
-			AllowEmergencyBypass: false,
-			Track:                "stable",
-		}, snap.Updater.CurrentBinarySeq, snap.Updater.FirstSeen[m.Version], time.Now().UTC())
+
+		if *channel == "feed" {
+			g, err := whitelist.New(whitelist.Config{
+				StaticIPs:         pol.Whitelist.StaticIPs,
+				StaticCIDRs:       pol.Whitelist.StaticCIDRs,
+				IncludeLoopback:   pol.Whitelist.IncludeLoopback,
+				IncludePrivate:    pol.Whitelist.IncludePrivate,
+				K8sProtectedCIDRs: pol.Whitelist.K8sProtectedCIDRs,
+			})
+			if err != nil {
+				return err
+			}
+			// Peek feed_name to load persisted prevVersion for rollback protection.
+			var namePeek struct {
+				FeedName string `json:"feed_name"`
+			}
+			_ = json.Unmarshal(raw, &namePeek)
+			prevVer := snap.Updater.FeedVersions[namePeek.FeedName]
+			vf, err := updater.VerifyFeedBundle(raw, root, g, updater.FeedPolicy{
+				MaxEntries:    pol.Updates.Feeds.MaxEntries,
+				MaxDeltaRatio: pol.Updates.Feeds.MaxDeltaRatio,
+				MaxRegexLen:   pol.Updates.Feeds.MaxRegexLen,
+				MaxSignatures: pol.Updates.Feeds.MaxSignatures,
+			}, prevVer, 0, now)
+			if err != nil {
+				return err
+			}
+			return printOut(map[string]any{"valid": true, "feed": vf.FeedName, "version": vf.Version, "cidrs": len(vf.DenyCIDRs)}, *asJSON)
+		}
+
+		soak := 72 * time.Hour
+		if pol.Updates.Binary.SoakPeriod != "" {
+			if d, err := time.ParseDuration(pol.Updates.Binary.SoakPeriod); err == nil {
+				soak = d
+			}
+		}
+		payload, err := updater.CanonicalJSONBytesWithoutSignatures(raw)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(payload)
+		var seqPeek struct {
+			Seq uint64 `json:"seq"`
+		}
+		_ = json.Unmarshal(raw, &seqPeek)
+		firstSeenKey := fmt.Sprintf("seq:%d:%s", seqPeek.Seq, hex.EncodeToString(sum[:]))
+
+		m, ready, err := updater.VerifyBinaryManifestBytes(raw, root, updater.BinaryPolicy{
+			SoakPeriod:           soak,
+			AllowEmergencyBypass: pol.Updates.Binary.AllowEmergencyBypass,
+			Track:                pol.Updates.Binary.Track,
+		}, snap.Updater.CurrentBinarySeq, snap.Updater.FirstSeen[firstSeenKey], now)
 		if err != nil {
 			return err
 		}
