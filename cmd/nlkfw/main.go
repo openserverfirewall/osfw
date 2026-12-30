@@ -28,14 +28,17 @@ import (
 	"github.com/snowsoft/trustwall/internal/firewall"
 	linuxfw "github.com/snowsoft/trustwall/internal/firewall/linux"
 	winfw "github.com/snowsoft/trustwall/internal/firewall/windows"
+	"github.com/snowsoft/trustwall/internal/hardening"
 	"github.com/snowsoft/trustwall/internal/inventory"
 	"github.com/snowsoft/trustwall/internal/ipc"
 	"github.com/snowsoft/trustwall/internal/jails"
 	"github.com/snowsoft/trustwall/internal/malware"
 	"github.com/snowsoft/trustwall/internal/modsec"
 	"github.com/snowsoft/trustwall/internal/osdetect"
+	"github.com/snowsoft/trustwall/internal/outbound"
 	"github.com/snowsoft/trustwall/internal/policy"
 	"github.com/snowsoft/trustwall/internal/reputation"
+	"github.com/snowsoft/trustwall/internal/selfcheck"
 	"github.com/snowsoft/trustwall/internal/store"
 	"github.com/snowsoft/trustwall/internal/tui"
 	"github.com/snowsoft/trustwall/internal/ui"
@@ -45,7 +48,7 @@ import (
 	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
-const Version = "1.0.0"
+const Version = "1.1.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -89,6 +92,12 @@ func main() {
 		err = cmdJails(os.Args[2:])
 	case "modsec":
 		err = cmdModSec(os.Args[2:])
+	case "sysctl":
+		err = cmdSysctl(os.Args[2:])
+	case "outbound":
+		err = cmdOutbound(os.Args[2:])
+	case "self-check":
+		err = cmdSelfCheck(os.Args[2:])
 	case "status":
 		err = cmdStatus(os.Args[2:])
 	case "top":
@@ -115,7 +124,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: osfw <version|discover|inventory|advisory|waap|malware|rbl|jails|modsec|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
+	fmt.Fprintln(os.Stderr, "usage: osfw <version|discover|inventory|advisory|waap|malware|rbl|jails|modsec|sysctl|outbound|self-check|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -1276,4 +1285,87 @@ func cmdModSec(args []string) error {
 	default:
 		return fmt.Errorf("usage: nlkfw modsec <status|tune> [args]")
 	}
+}
+
+func cmdSysctl(args []string) error {
+	if len(args) < 1 || args[0] != "check" {
+		return fmt.Errorf("usage: osfw sysctl check [--dropin] [--json]")
+	}
+	fs := flag.NewFlagSet("sysctl check", flag.ContinueOnError)
+	dropin := fs.Bool("dropin", false, "print /etc/sysctl.d/99-osfw-hardening.conf snippet for weak parameters")
+	asJSON := fs.Bool("json", false, "output JSON")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	checks := hardening.CheckSysctl(nil)
+	if *dropin {
+		fmt.Print(hardening.RenderSysctlDropIn(checks))
+		return nil
+	}
+	if *asJSON {
+		return printOut(checks, true)
+	}
+	if len(checks) == 0 {
+		fmt.Println("No /proc/sys entries available on this OS.")
+		return nil
+	}
+	for _, c := range checks {
+		st := "OK"
+		if !c.OK {
+			st = "WARN"
+		}
+		fmt.Printf("  [%-4s] %-38s = %-3s (want %v)\n", st, c.Key, c.Current, c.Expected)
+		if !c.OK {
+			fmt.Printf("         -> %s\n", c.FixCmd)
+		}
+	}
+	return nil
+}
+
+func cmdOutbound(args []string) error {
+	if len(args) < 1 || args[0] != "check" {
+		return fmt.Errorf("usage: osfw outbound check [--json]")
+	}
+	fs := flag.NewFlagSet("outbound check", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "output JSON")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	finds := outbound.ScanLive()
+	if *asJSON {
+		return printOut(finds, true)
+	}
+	fmt.Printf("Outbound C2/Miner Check: suspicious=%d\n", len(finds))
+	for _, f := range finds {
+		fmt.Printf("  [%s/%s] local:%d -> %s:%d uid=%s (%s)\n",
+			f.Severity, f.Category, f.LocalPort, f.RemoteIP, f.RemotePort, f.UID, f.Reason)
+	}
+	return nil
+}
+
+func cmdSelfCheck(args []string) error {
+	fs := flag.NewFlagSet("self-check", flag.ContinueOnError)
+	cfgPath := fs.String("config", "", "policy YAML file path to check permissions")
+	statePath := fs.String("state", "", "state.json path to check permissions")
+	auditPath := fs.String("audit", "", "audit.jsonl path to verify SHA-256 chain")
+	asJSON := fs.Bool("json", false, "output JSON")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	rep := selfcheck.Verify(selfcheck.Options{
+		ConfigPath: *cfgPath,
+		StatePath:  *statePath,
+		AuditPath:  *auditPath,
+	})
+	if *asJSON {
+		return printOut(rep, true)
+	}
+	fmt.Printf("OSFW Self-Check: ok=%v [pass=%d warn=%d fail=%d]\n", rep.OK, rep.Passed, rep.Warns, rep.Failed)
+	for _, it := range rep.Items {
+		fmt.Printf("  [%-4s] %-14s %s\n", it.Status, it.ID, it.Detail)
+		if it.Fix != "" {
+			fmt.Printf("         -> %s\n", it.Fix)
+		}
+	}
+	return nil
 }

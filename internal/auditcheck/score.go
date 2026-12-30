@@ -7,6 +7,7 @@ import (
 
 	"github.com/snowsoft/trustwall/internal/advisory"
 	"github.com/snowsoft/trustwall/internal/docker"
+	"github.com/snowsoft/trustwall/internal/hardening"
 	"github.com/snowsoft/trustwall/internal/policy"
 )
 
@@ -218,6 +219,14 @@ func Evaluate(in Input) Report {
 	if _, rebootPending := probe.ReadFile("/var/run/reboot-required"); rebootPending {
 		add(CheckResult{ID: "os-reboot", Category: "os_hardening", Title: "Kernel/security update reboot pending", Status: "warn", Points: 0, MaxPoints: 5,
 			Recommendation: "Schedule a maintenance reboot to activate updated kernel/system libraries."})
+	}
+	for _, sc := range hardening.CheckSysctl(probe) {
+		if sc.OK {
+			add(CheckResult{ID: "sysctl-" + sc.Key, Category: "os_hardening", Title: "Kernel " + sc.Key + "=" + sc.Current, Status: "pass", Points: 2, MaxPoints: 2})
+		} else {
+			add(CheckResult{ID: "sysctl-" + sc.Key, Category: "os_hardening", Title: "Kernel " + sc.Key + "=" + sc.Current + " (weak)", Status: "warn", Points: 0, MaxPoints: 2,
+				Recommendation: sc.Recommendation, FixHint: sc.FixCmd})
+		}
 	}
 
 	rep := Report{Checks: checks}
