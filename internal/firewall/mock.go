@@ -27,7 +27,11 @@ func NewMockDriver() *MockDriver {
 
 func (m *MockDriver) Name() string                      { return "mock" }
 func (m *MockDriver) EnsureReady(context.Context) error { return nil }
-func (m *MockDriver) HealthCheck(context.Context) error { return m.HealthError }
+func (m *MockDriver) HealthCheck(context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.HealthError
+}
 
 func (m *MockDriver) ApplyBatch(_ context.Context, add []protocol.BanRequest, remove []netip.Prefix) error {
 	m.mu.Lock()
