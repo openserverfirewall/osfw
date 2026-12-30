@@ -1,157 +1,411 @@
 <!doctype html>
-<html lang="tr" data-theme="dark">
+<html lang="tr" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Open Server Firewall (OSFW)</title>
 <style>
-:root{--bg:#0b1017;--card:#131a24;--border:#243041;--text:#e6edf5;--muted:#8b9bb0;--ok:#10b981;--warn:#f59e0b;--bad:#ef4444;--accent:#38bdf8;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-[data-theme="light"]{--bg:#f4f7fb;--card:#ffffff;--border:#d4dce6;--text:#111827;--muted:#526071;--ok:#059669;--warn:#d97706;--bad:#dc2626;--accent:#0284c7}
+:root{
+  --nav-bg:#141a26; --nav-text:#cbd5e1; --nav-active:#ffffff;
+  --bg:#f4f6f9; --card:#ffffff; --card-sub:#f8fafc; --border:#e2e8f0;
+  --text:#0f172a; --muted:#64748b; --shadow:0 1px 3px rgba(15,23,42,.05),0 1px 2px rgba(15,23,42,.03);
+  --teal:#0d9488; --teal-soft:#ccfbf1;
+  --amber:#f59e0b; --amber-soft:#fef3c7;
+  --red:#e11d48; --red-soft:#ffe4e6;
+  --sky:#0284c7; --sky-soft:#e0f2fe;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+[data-theme="dark"]{
+  --nav-bg:#0a0f18; --nav-text:#94a3b8; --nav-active:#f8fafc;
+  --bg:#0f1724; --card:#162032; --card-sub:#111927; --border:#25334a;
+  --text:#f1f5f9; --muted:#94a3b8; --shadow:0 2px 8px rgba(0,0,0,.28);
+  --teal:#14b8a6; --teal-soft:rgba(20,184,166,.16);
+  --amber:#fbbf24; --amber-soft:rgba(251,191,36,.16);
+  --red:#fb7185; --red-soft:rgba(251,113,133,.16);
+  --sky:#38bdf8; --sky-soft:rgba(56,189,248,.16);
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.45}
-header{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--border);padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
-.brand{font-weight:700;font-size:1.05rem;display:flex;align-items:center;gap:8px}
-.pill{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:.75rem;font-weight:600;border:1px solid transparent;font-family:var(--mono)}
-.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 12%,transparent)}
-.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 12%,transparent)}
-.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent);background:color-mix(in srgb,var(--bad) 12%,transparent)}
-.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-button,input,select{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 11px;font:inherit;font-size:.86rem}
-button{cursor:pointer;font-weight:600}
-button:hover{border-color:var(--accent)}
-button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-button.danger{background:var(--bad);color:#fff;border-color:var(--bad)}
-main{max-width:1180px;margin:0 auto;padding:16px;display:grid;gap:16px}
-.banner{padding:12px 14px;border-radius:10px;border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
-.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px}
-.card h2{margin:0 0 10px;font-size:.95rem;display:flex;justify-content:space-between;align-items:center}
-.kpi{font-size:1.55rem;font-weight:700;font-family:var(--mono)}
-.lbl{font-size:.78rem;color:var(--muted)}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,sans-serif;line-height:1.45;-webkit-font-smoothing:antialiased}
+/* Top Navbar (Traefik v3 inspired) */
+.topbar{position:sticky;top:0;z-index:30;background:var(--nav-bg);color:var(--nav-text);border-bottom:1px solid rgba(255,255,255,.06);padding:0 20px;min-height:60px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.nav-left{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none;color:#fff;font-weight:800;font-size:1.12rem;letter-spacing:-.02em;padding:10px 0}
+.brand-ver{font-family:var(--mono);font-size:.7rem;font-weight:600;color:#94a3b8;background:rgba(255,255,255,.08);padding:2px 7px;border-radius:6px;margin-left:2px}
+nav.tabs{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+nav.tabs a{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:8px;color:var(--nav-text);text-decoration:none;font-size:.86rem;font-weight:500;transition:background .15s,color .15s}
+nav.tabs a:hover{background:rgba(255,255,255,.07);color:#fff}
+nav.tabs a.active{color:var(--nav-active);background:rgba(255,255,255,.11);font-weight:600}
+nav.tabs svg{width:15px;height:15px;opacity:.85}
+.nav-right{display:flex;align-items:center;gap:10px;padding:8px 0}
+.nav-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;font-size:.8rem;font-weight:700;border:none;cursor:pointer;font-family:inherit}
+.nav-pill.enforcing{background:#0d9488;color:#fff}
+.nav-pill.dryrun{background:#f59e0b;color:#111827}
+.nav-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:transparent;color:var(--nav-text);border:1px solid rgba(255,255,255,.12);font-size:.82rem;cursor:pointer;font-weight:500}
+.nav-btn:hover{background:rgba(255,255,255,.08);color:#fff}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.dot.ok{background:#10b981;box-shadow:0 0 0 3px rgba(16,185,129,.25)}
+.dot.warn{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.25)}
+.dot.bad{background:#e11d48;box-shadow:0 0 0 3px rgba(225,29,72,.25)}
+/* Page Container */
+main{max-width:1280px;margin:0 auto;padding:22px 20px 44px;display:grid;gap:24px}
+.section-head{display:flex;align-items:center;gap:8px;font-size:1rem;font-weight:700;color:var(--text);margin:0 0 12px;letter-spacing:-.01em}
+.section-head svg{width:18px;height:18px;color:var(--muted)}
+.section-head .sub{margin-left:auto;font-size:.78rem;font-weight:500;color:var(--muted)}
+/* Banners */
+.banner{padding:12px 16px;border-radius:10px;border:1px solid var(--amber);background:var(--amber-soft);color:var(--text);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:.88rem}
+.banner.info{border-color:var(--sky);background:var(--sky-soft)}
+.banner.err{border-color:var(--red);background:var(--red-soft)}
+/* Cards */
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px;box-shadow:var(--shadow)}
+.card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.card-title{font-size:1rem;font-weight:700;color:var(--text);margin:0}
+.explore{color:var(--sky);text-decoration:none;font-size:.82rem;font-weight:600;display:inline-flex;align-items:center;gap:4px}
+.explore:hover{text-decoration:underline}
+/* Entrypoints / KPI Row (Traefik big bold numbers) */
+.ep-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.ep-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px 16px;text-align:center;box-shadow:var(--shadow)}
+.ep-label{font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.ep-val{font-size:1.9rem;font-weight:800;letter-spacing:-.03em;color:var(--text);font-family:var(--mono);line-height:1.15}
+.ep-sub{font-size:.76rem;color:var(--muted);margin-top:5px}
+/* Donut Chart Cards */
+.donut-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.donut-body{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.donut-wrap{position:relative;width:154px;height:154px;flex-shrink:0}
+.donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.donut-num{font-size:1.45rem;font-weight:800;font-family:var(--mono);line-height:1}
+.donut-cap{font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-top:3px;font-weight:600}
+.legend{flex:1;min-width:130px;display:grid;gap:11px}
+.leg-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.leg-left{display:flex;align-items:center;gap:9px}
+.leg-ico{width:24px;height:24px;border-radius:7px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.leg-ico svg{width:13px;height:13px;color:#fff}
+.leg-ico.ok{background:var(--teal)}
+.leg-ico.warn{background:var(--amber)}
+.leg-ico.bad{background:var(--red)}
+.leg-name{font-size:.82rem;font-weight:600;color:var(--text);line-height:1.15}
+.leg-pct{font-size:.72rem;color:var(--muted);font-family:var(--mono)}
+.leg-count{font-size:1rem;font-weight:800;font-family:var(--mono);color:var(--text)}
+/* Tables, Forms, Badges */
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
 .table-wrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:.84rem}
-th,td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
-th{color:var(--muted);font-weight:600;font-size:.75rem;text-transform:uppercase}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th{color:var(--muted);font-size:.71rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;text-align:left;padding:9px 8px;border-bottom:1px solid var(--border);background:var(--card-sub)}
+td{padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:last-child td{border-bottom:none}
 .mono{font-family:var(--mono)}
-.form-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-size:.72rem;font-weight:700;font-family:var(--mono)}
+.badge.ok{background:var(--teal-soft);color:var(--teal)}
+.badge.warn{background:var(--amber-soft);color:var(--amber)}
+.badge.bad{background:var(--red-soft);color:var(--red)}
+.badge.sky{background:var(--sky-soft);color:var(--sky)}
+.form-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+input,select{background:var(--card-sub);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 11px;font:inherit;font-size:.86rem;outline:none}
+input:focus,select:focus{border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-soft)}
 .form-row input{flex:1;min-width:140px}
-.item{border:1px solid var(--border);border-radius:9px;padding:9px 11px;margin-bottom:8px}
-code.cmd{display:block;margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--border);font-family:var(--mono);font-size:.77rem;word-break:break-all}
+button.btn{padding:8px 13px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font:inherit;font-size:.84rem;font-weight:600;cursor:pointer}
+button.btn:hover{border-color:var(--teal)}
+button.btn.primary{background:var(--teal);color:#fff;border-color:var(--teal)}
+button.btn.primary:hover{filter:brightness(1.06)}
+button.btn.danger{background:var(--red);color:#fff;border-color:var(--red)}
+button.btn.sm{padding:4px 9px;font-size:.76rem}
+.item{border:1px solid var(--border);border-radius:10px;padding:11px 13px;margin-bottom:9px;background:var(--card-sub)}
+.item-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+code.cmd{display:block;margin-top:7px;padding:7px 9px;border-radius:7px;background:var(--card);border:1px solid var(--border);font-family:var(--mono);font-size:.76rem;word-break:break-all;color:var(--text)}
+pre.out{margin:8px 0 0;padding:11px;border-radius:9px;background:var(--card-sub);border:1px solid var(--border);font-family:var(--mono);font-size:.76rem;white-space:pre-wrap;max-height:290px;overflow:auto;color:var(--text)}
 .muted{color:var(--muted);font-size:.83rem}
 .hidden{display:none!important}
-@media(max-width:600px){header{padding:10px 12px}main{padding:12px}}
+.page.hidden{display:none}
+.tooltip{font-size:.78rem;color:var(--muted);min-height:1.1em;margin-top:6px;text-align:center}
+@media(max-width:720px){
+  .topbar{padding:8px 14px}
+  main{padding:14px 12px 32px}
+  .donut-body{justify-content:center}
+  .ep-val{font-size:1.5rem}
+}
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">
-    <span>OSFW <small class="muted" style="font-weight:500">Open Server Firewall</small></span>
-    <span id="modePill" class="pill warn">YUKLENIYOR</span>
-    <span id="scorePill" class="pill ok">SCORE -</span>
+<header class="topbar">
+  <div class="nav-left">
+    <a class="brand" href="#/dashboard">
+      <!-- OSFW Geometric Open-Shield Logo -->
+      <svg width="28" height="28" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <defs><linearGradient id="lg" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse"><stop stop-color="#2dd4bf"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs>
+        <path d="M24 3L41 10.5V23.2C41 33.6 33.7 42.2 24 45.2C14.3 42.2 7 33.6 7 23.2V10.5L24 3Z" stroke="url(#lg)" stroke-width="3.6" stroke-linejoin="round" fill="rgba(45,212,191,.13)"/>
+        <path d="M24 12V24.5M16.5 18L24 24.5L31.5 18" stroke="url(#lg)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="24" cy="32" r="3.4" fill="#2dd4bf"/>
+      </svg>
+      <span>OSFW</span>
+      <span class="brand-ver">v1.0.0</span>
+    </a>
+    <nav class="tabs" id="navTabs">
+      <a href="#/dashboard" data-page="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Dashboard</a>
+      <a href="#/firewall" data-page="firewall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Firewall</a>
+      <a href="#/waap" data-page="waap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>WAAP &amp; API</a>
+      <a href="#/inventory" data-page="inventory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>CVE &amp; Envanter</a>
+      <a href="#/malware" data-page="malware"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2v4M16 2v4M3 10h18M5 6h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg>Malware &amp; RBL</a>
+      <a href="#/audit" data-page="audit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Denetim</a>
+    </nav>
   </div>
-  <div class="actions">
-    <button id="refreshBtn">Yenile</button>
-    <button id="themeBtn">Tema</button>
+  <div class="nav-right">
+    <span id="statusDot" class="dot warn" title="Durum"></span>
+    <button id="modePill" class="nav-pill dryrun" type="button">BAĞLANIYOR</button>
+    <button id="refreshBtn" class="nav-btn" type="button" title="Yenile">↻</button>
+    <button id="themeBtn" class="nav-btn" type="button">🌙 Koyu</button>
   </div>
 </header>
 
 <main>
+  <div id="previewBanner" class="banner info hidden">
+    <div><strong>Önizleme Modu:</strong> Bu sayfa doğrudan dosya olarak açıldığı için örnek veriler gösteriliyor. Canlı veri için <code class="mono">osfw ui --listen 127.0.0.1:9444</code> çalıştırın.</div>
+  </div>
+  <div id="errBanner" class="banner err hidden">
+    <div id="errText"></div>
+    <button class="btn sm" onclick="refresh()">Tekrar Dene</button>
+  </div>
   <div id="deadmanBanner" class="banner hidden">
-    <div><strong>Dead-man's switch aktif:</strong> Politika degisikligi onay bekliyor (<span id="pendingId" class="mono"></span>).</div>
-    <button id="confirmBtn" class="primary">Baglantim Calisiyor, Onayla</button>
+    <div><strong>Dead-man's switch aktif:</strong> Politika değişikliği onay bekliyor (<span id="pendingId" class="mono"></span>).</div>
+    <button id="confirmBtn" class="btn primary">Bağlantım Çalışıyor, Onayla</button>
   </div>
 
-  <section class="grid">
-    <div class="card"><div class="lbl">Guvenlik Puani</div><div id="kpiScore" class="kpi">-</div><div id="kpiGrade" class="muted">-</div></div>
-    <div class="card"><div class="lbl">Izlenen IP</div><div id="kpiTracked" class="kpi">0</div><div class="muted">korelasyon aktif</div></div>
-    <div class="card"><div class="lbl">Ring / Dusurulen</div><div id="kpiRing" class="kpi">0 / 0</div><div class="muted">olay tamponu</div></div>
-    <div class="card"><div class="lbl">Reddedilen Ban</div><div id="kpiRej" class="kpi">0</div><div class="muted">WhitelistGuard</div></div>
-    <div class="card"><div class="lbl">Docker Kopruleri</div><div id="kpiDocker" class="kpi">0</div><div id="kpiSubnets" class="muted">-</div></div>
-  </section>
-
-  <section class="two">
-    <div class="card">
-      <h2>Hizli Ban / Unban</h2>
-      <div class="form-row">
-        <input id="banTarget" class="mono" placeholder="203.0.113.10 veya /24">
-        <select id="banDir"><option value="both">both</option><option value="in">in</option></select>
-        <input id="banTTL" class="mono" value="1h" style="max-width:90px">
+  <!-- PAGE: DASHBOARD -->
+  <section id="page-dashboard" class="page">
+    <div>
+      <h2 class="section-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>Koruma Katmanları <span class="sub" id="lastSync">—</span></h2>
+      <div class="ep-grid">
+        <div class="ep-card"><div class="ep-label">Firewall Modu</div><div id="epMode" class="ep-val">—</div><div id="epModeSub" class="ep-sub">çekirdek sürücü</div></div>
+        <div class="ep-card"><div class="ep-label">Docker Köprüleri</div><div id="epDocker" class="ep-val">0</div><div id="epDockerSub" class="ep-sub">sıfır ayarlı koruma</div></div>
+        <div class="ep-card"><div class="ep-label">İzlenen IP</div><div id="epTracked" class="ep-val">0</div><div class="ep-sub">korelasyon motoru</div></div>
+        <div class="ep-card"><div class="ep-label">Korunan / Reddedilen</div><div id="epRej" class="ep-val">0</div><div class="ep-sub">WhitelistGuard engeli</div></div>
+        <div class="ep-card"><div class="ep-label">Ring / Düşürülen</div><div id="epRing" class="ep-val">0 / 0</div><div class="ep-sub">olay tamponu</div></div>
       </div>
-      <div class="form-row">
-        <input id="banReason" placeholder="Aciklama (opsiyonel)">
-        <button id="banBtn" class="danger">Banla</button>
-        <button id="unbanBtn">Ban Kaldir</button>
+    </div>
+
+    <div style="margin-top:22px">
+      <h2 class="section-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Güvenlik Özeti</h2>
+      <div class="donut-grid">
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Güvenlik Puanı</h3><a class="explore" href="#/audit">İncele →</a></div>
+          <div class="donut-body" id="donutPosture"></div>
+          <div class="tooltip" id="tipPosture"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">CVE &amp; Servis Sağlığı</h3><a class="explore" href="#/inventory">İncele →</a></div>
+          <div class="donut-body" id="donutCVE"></div>
+          <div class="tooltip" id="tipCVE"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Tehdit &amp; Ban Dağılımı</h3><a class="explore" href="#/firewall">İncele →</a></div>
+          <div class="donut-body" id="donutThreats"></div>
+          <div class="tooltip" id="tipThreats"></div>
+        </div>
       </div>
-      <div id="opMsg" class="muted"></div>
     </div>
 
-    <div class="card">
-      <h2>Explain IP</h2>
-      <div class="form-row">
-        <input id="explainInput" class="mono" placeholder="IP adresi sorgula...">
-        <button id="explainBtn" class="primary">Sorgula</button>
+    <div style="margin-top:22px" class="card">
+      <div class="card-head"><h3 class="card-title">En Riskli IP'ler</h3><a class="explore" href="#/firewall">Tümünü Yönet →</a></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>IP</th><th>Skor</th><th>Katman</th><th>Recid</th><th>Aksiyon</th><th>Servisler</th></tr></thead>
+          <tbody id="dashThreatsBody"><tr><td colspan="6" class="muted">Aktif tehdit yok.</td></tr></tbody>
+        </table>
       </div>
-      <pre id="explainOut" class="mono muted" style="margin:0;white-space:pre-wrap;font-size:.78rem"></pre>
-    </div>
-  </section>
-
-  <section class="card">
-    <h2>En Riskli IP'ler <span class="muted">canli siralama</span></h2>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>IP</th><th>Skor</th><th>Katman</th><th>Recid</th><th>Aksiyon</th><th>Islem</th></tr></thead>
-        <tbody id="threatsBody"><tr><td colspan="6" class="muted">Veri bekleniyor...</td></tr></tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="two">
-    <div class="card">
-      <h2>CVE &amp; EoL Guncelleme Uyarilari</h2>
-      <div id="advList" class="muted">Taranan acik yok.</div>
-    </div>
-    <div class="card">
-      <h2>Guvenlik Onerileri &amp; Kontroller</h2>
-      <div id="checkList" class="muted">Yukleniyor...</div>
     </div>
   </section>
 
-  <section class="two">
-    <div class="card">
-      <h2>WAAP API Kesfi &amp; BOLA / Shadow Replay</h2>
-      <div class="form-row">
-        <input id="logPathInput" class="mono" placeholder="/var/log/nginx/access.log">
-        <button id="waapBtn" class="primary">WAAP Analiz</button>
-        <button id="replayBtn">Replay</button>
+  <!-- PAGE: FIREWALL -->
+  <section id="page-firewall" class="page hidden">
+    <div class="two">
+      <div class="card">
+        <div class="card-head"><h3 class="card-title">Hızlı Ban / Unban</h3><span class="badge sky">WhitelistGuard Korumalı</span></div>
+        <div class="form-row">
+          <input id="banTarget" class="mono" placeholder="203.0.113.10 veya /24">
+          <select id="banDir"><option value="both">both</option><option value="in">in</option></select>
+          <input id="banTTL" class="mono" value="1h" style="max-width:92px">
+        </div>
+        <div class="form-row">
+          <input id="banReason" placeholder="Açıklama (opsiyonel)">
+          <button id="banBtn" class="btn danger">Banla</button>
+          <button id="unbanBtn" class="btn">Ban Kaldır</button>
+        </div>
+        <div id="opMsg" class="muted"></div>
       </div>
-      <pre id="waapOut" class="mono muted" style="margin:0;white-space:pre-wrap;font-size:.76rem;max-height:220px;overflow:auto"></pre>
+      <div class="card">
+        <div class="card-head"><h3 class="card-title">Explain IP (Skor Kırılımı)</h3></div>
+        <div class="form-row">
+          <input id="explainInput" class="mono" placeholder="IP adresi sorgula...">
+          <button id="explainBtn" class="btn primary">Sorgula</button>
+        </div>
+        <pre id="explainOut" class="out muted">Sorgulamak için bir IP girin veya tablodan "Detay" seçin.</pre>
+      </div>
     </div>
+    <div class="card" style="margin-top:16px">
+      <div class="card-head"><h3 class="card-title">İzlenen &amp; Yasaklanan IP'ler</h3></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>IP</th><th>Skor</th><th>Katman</th><th>Recid</th><th>Aksiyon</th><th>İşlem</th></tr></thead>
+          <tbody id="fwThreatsBody"><tr><td colspan="6" class="muted">Aktif tehdit yok.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE: WAAP -->
+  <section id="page-waap" class="page hidden">
+    <div class="two">
+      <div class="card">
+        <div class="card-head"><h3 class="card-title">API Keşfi &amp; BOLA / Shadow Analizi</h3><span class="badge sky">OWASP API Top 10</span></div>
+        <div class="form-row">
+          <input id="waapLogInput" class="mono" placeholder="/var/log/nginx/access.log">
+          <button id="waapBtn" class="btn primary">Analiz Et</button>
+        </div>
+        <pre id="waapOut" class="out muted">Erişim logu yolunu girip "Analiz Et"e basın.</pre>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3 class="card-title">Shadow Mode Log Replay</h3><span class="badge ok">Sıfır Yan Etki</span></div>
+        <div class="form-row">
+          <input id="replayLogInput" class="mono" placeholder="/var/log/nginx/access.log">
+          <select id="replaySvc"><option>httpd</option><option>json_ja4</option><option>sshd</option><option>mail</option><option>modsecurity</option></select>
+          <button id="replayBtn" class="btn primary">Simüle Et</button>
+        </div>
+        <pre id="replayOut" class="out muted">Canlıya almadan önce kuralın kimi yasaklayacağını görün.</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE: CVE & INVENTORY -->
+  <section id="page-inventory" class="page hidden">
+    <div class="two">
+      <div class="card">
+        <div class="card-head"><h3 class="card-title">Docker Ağları &amp; Korunan Subnetler</h3></div>
+        <div id="dockerList" class="muted">Docker bilgisi bekleniyor...</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3 class="card-title">Tespit Edilen Servisler</h3></div>
+        <div id="invList" class="muted">Envanter bekleniyor...</div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="card-head"><h3 class="card-title">CVE &amp; EoL Güncelleme Uyarıları</h3></div>
+      <div id="advList" class="muted">Bilinen açık eşleşmesi yok.</div>
+    </div>
+  </section>
+
+  <!-- PAGE: MALWARE & RBL -->
+  <section id="page-malware" class="page hidden">
+    <div class="two">
+      <div class="card">
+        <div class="card-head"><h3 class="card-title">PHP / Webshell Tarayıcı</h3><span class="badge ok">Salt-Okunur</span></div>
+        <div class="form-row">
+          <input id="scanDirInput" class="mono" placeholder="/var/www">
+          <button id="malwareBtn" class="btn primary">Tara</button>
+        </div>
+        <pre id="malwareOut" class="out muted">Web kök dizinini girip tarayın (dosya silmez).</pre>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3 class="card-title">Sunucu IP İtibar (RBL)</h3><span class="badge sky">Spamhaus Guard</span></div>
+        <div class="form-row">
+          <input id="rblInput" class="mono" placeholder="203.0.113.5">
+          <button id="rblBtn" class="btn primary">Kontrol Et</button>
+        </div>
+        <pre id="rblOut" class="out muted">Sunucunun public IPv4 adresini kontrol edin.</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE: AUDIT -->
+  <section id="page-audit" class="page hidden">
     <div class="card">
-      <h2>Malware (Webshell) &amp; RBL Itibar Kontrolu</h2>
-      <div class="form-row">
-        <input id="scanDirInput" class="mono" placeholder="/var/www">
-        <button id="malwareBtn" class="primary">Webshell Tara</button>
-      </div>
-      <div class="form-row">
-        <input id="rblInput" class="mono" placeholder="Sunucu Public IPv4">
-        <button id="rblBtn">RBL Kontrol</button>
-      </div>
-      <pre id="hostOut" class="mono muted" style="margin:0;white-space:pre-wrap;font-size:.76rem;max-height:180px;overflow:auto"></pre>
+      <div class="card-head"><h3 class="card-title">Güvenlik Duruşu &amp; Kontroller</h3><span id="auditBadge" class="badge ok">—</span></div>
+      <div id="checkList" class="muted">Kontroller yükleniyor...</div>
     </div>
   </section>
 </main>
 
 <script>
 const root=document.documentElement;
-root.dataset.theme=localStorage.getItem('tw_theme')||'dark';
-document.getElementById('themeBtn').onclick=()=>{
-  const next=root.dataset.theme==='dark'?'light':'dark';
-  root.dataset.theme=next;localStorage.setItem('tw_theme',next);
-};
+const themeBtn=document.getElementById('themeBtn');
+function applyTheme(t){
+  root.dataset.theme=t;
+  localStorage.setItem('osfw_theme',t);
+  themeBtn.textContent=t==='dark'?'☀️ Açık':'🌙 Koyu';
+}
+applyTheme(localStorage.getItem('osfw_theme')||'light');
+themeBtn.onclick=()=>applyTheme(root.dataset.theme==='dark'?'light':'dark');
+
 const el=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const sevClass=s=>s==='critical'||s==='high'||s==='fail'?'bad':s==='medium'||s==='warn'?'warn':'ok';
+
+function route(){
+  const raw=(location.hash||'#/dashboard').replace(/^#\/?/,'').split('?')[0]||'dashboard';
+  const valid=['dashboard','firewall','waap','inventory','malware','audit'];
+  const page=valid.includes(raw)?raw:'dashboard';
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!=='page-'+page));
+  document.querySelectorAll('#navTabs a').forEach(a=>a.classList.toggle('active',a.dataset.page===page));
+}
+window.addEventListener('hashchange',route);
+route();
+
+const icoCheck='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg>';
+const icoWarn='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M12 9v4M12 17h.01"/></svg>';
+const icoErr='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+function renderDonut(containerId, tipId, centerVal, centerCap, segs){
+  const total=segs.reduce((a,s)=>a+s.value,0);
+  const r=60, cx=77, cy=77, circ=2*Math.PI*r;
+  let offset=0;
+  const arcs=total===0
+    ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--border)" stroke-width="24"/>`
+    : segs.map(s=>{
+        if(s.value<=0)return '';
+        const frac=s.value/total, len=Math.max(frac*circ-(segs.filter(x=>x.value>0).length>1?2:0),1);
+        const a=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${s.color}" stroke-width="24" stroke-dasharray="${len.toFixed(2)} ${(circ-len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" style="cursor:pointer;transition:opacity .15s" onmouseenter="document.getElementById('${tipId}').textContent='${esc(s.label)}: ${s.value} (${Math.round(frac*100)}%)'" onmouseleave="document.getElementById('${tipId}').textContent=''"/>`;
+        offset+=frac*circ;
+        return a;
+      }).join('');
+  el(containerId).innerHTML=`
+    <div class="donut-wrap">
+      <svg width="154" height="154" viewBox="0 0 154 154">${arcs}</svg>
+      <div class="donut-center"><div class="donut-num">${esc(centerVal)}</div><div class="donut-cap">${esc(centerCap)}</div></div>
+    </div>
+    <div class="legend">${segs.map(s=>{
+      const pct=total?Math.round((s.value/total)*100):0;
+      return `<div class="leg-row">
+        <div class="leg-left"><span class="leg-ico ${s.cls}">${s.ico}</span><div><div class="leg-name">${esc(s.label)}</div><div class="leg-pct">${pct}%</div></div></div>
+        <div class="leg-count">${s.value}</div>
+      </div>`;
+    }).join('')}</div>`;
+}
+
+const DEMO_STATUS={
+  mode:'native',dry_run:false,tracked_ips:14,ring_len:6,ring_dropped:0,rejected:2,
+  docker:{detected:true,bridges:['docker0','br-a1b2c3d4e5f6'],subnets:['172.17.0.0/16','172.22.0.0/16']},
+  inventory:[
+    {name:'php',version:{major:8,minor:3,patch:14,has_patch:true,valid:true},binary:'/usr/bin/php8.3'},
+    {name:'nginx',version:{major:1,minor:24,patch:0,has_patch:true,valid:true},binary:'nginx'},
+    {name:'openssh',version:{major:9,minor:6,valid:true},binary:'sshd'},
+    {name:'docker',version:{major:27,minor:3,patch:1,has_patch:true,valid:true},binary:'docker'}
+  ],
+  advisories:[
+    {id:'CVE-2024-6387',component:'openssh',version:'9.6',fixed_version:'9.8.0',severity:'high',confidence:'verify_backport',cvss:8.1,summary:'OpenSSH regreSSHion; verify distro backport.',upgrade_hint:'apt update && apt install --only-upgrade -y openssh-server'}
+  ],
+  top_threats:[
+    {ip:'203.0.113.88',score:96.4,layers:['httpd','modsecurity'],recidivism:2,last_action:'perm_ban'},
+    {ip:'198.51.100.42',score:74.2,layers:['sshd'],recidivism:1,last_action:'temp_ban'},
+    {ip:'203.0.113.19',score:45.0,layers:['httpd'],recidivism:0,last_action:'none'}
+  ]
+};
+const DEMO_SCORE={
+  percent:88,grade:'A',passed:9,warnings:2,failed:0,
+  checks:[
+    {status:'pass',points:15,max_points:15,title:'Firewall enforcement active (dry_run=false)'},
+    {status:'pass',points:10,max_points:10,title:'Full stateful mode active (native)'},
+    {status:'pass',points:10,max_points:10,title:'Binary update soak period >= 24h (72h)'},
+    {status:'warn',points:8,max_points:15,title:'High-severity CVE advisories require review',recommendation:'Run `osfw advisory check` and verify distro backports.'},
+    {status:'warn',points:2,max_points:5,title:'SSH password login appears allowed',recommendation:'Set PasswordAuthentication no in /etc/ssh/sshd_config.'}
+  ]
+};
 
 async function api(path,opts){
   const r=await fetch(path,opts);
@@ -160,126 +414,157 @@ async function api(path,opts){
   return data;
 }
 
+function renderAll(st,sc){
+  const mp=el('modePill'), dot=el('statusDot');
+  mp.textContent=st.dry_run?'DRY-RUN':'ENFORCING';
+  mp.className='nav-pill '+(st.dry_run?'dryrun':'enforcing');
+  dot.className='dot '+(st.dry_run?'warn':'ok');
+  el('lastSync').textContent='Son güncelleme: '+new Date().toLocaleTimeString();
+
+  el('epMode').textContent=(st.mode||'—').toUpperCase();
+  el('epModeSub').textContent=st.dry_run?'gözlem modu (engellemez)':'aktif engelleme';
+  const dk=st.docker||{};
+  el('epDocker').textContent=(dk.bridges||[]).length;
+  el('epDockerSub').textContent=(dk.subnets||[]).slice(0,2).join(', ')||'köprü algılanmadı';
+  el('epTracked').textContent=st.tracked_ips??0;
+  el('epRej').textContent=st.rejected??0;
+  el('epRing').textContent=`${st.ring_len??0} / ${st.ring_dropped??0}`;
+
+  // Donut 1: Security Posture
+  renderDonut('donutPosture','tipPosture',`${sc.percent??0}%`,'Not '+(sc.grade||'—'),[
+    {label:'Başarılı',value:sc.passed||0,color:'var(--teal)',cls:'ok',ico:icoCheck},
+    {label:'Uyarı',value:sc.warnings||0,color:'var(--amber)',cls:'warn',ico:icoWarn},
+    {label:'Hata',value:sc.failed||0,color:'var(--red)',cls:'bad',ico:icoErr}
+  ]);
+  // Donut 2: CVE & Inventory
+  const advs=st.advisories||[], inv=st.inventory||[];
+  const critAdv=advs.filter(f=>f.confidence!=='verify_backport'&&(f.severity==='critical'||f.severity==='high')).length;
+  const backAdv=advs.filter(f=>f.confidence==='verify_backport').length;
+  const cleanComp=Math.max(inv.length-critAdv-backAdv,0);
+  renderDonut('donutCVE','tipCVE',inv.length,'Bileşen',[
+    {label:'Temiz',value:cleanComp,color:'var(--teal)',cls:'ok',ico:icoCheck},
+    {label:'Backport Kontrol',value:backAdv,color:'var(--amber)',cls:'warn',ico:icoWarn},
+    {label:'Kritik / Yüksek',value:critAdv,color:'var(--red)',cls:'bad',ico:icoErr}
+  ]);
+  // Donut 3: Threats & Bans
+  const threats=st.top_threats||[];
+  const permC=threats.filter(t=>t.last_action==='perm_ban').length;
+  const tempC=threats.filter(t=>t.last_action==='temp_ban').length;
+  const monC=Math.max(threats.length-permC-tempC,0);
+  renderDonut('donutThreats','tipThreats',threats.length,'Tehdit',[
+    {label:'İzleniyor',value:monC,color:'var(--teal)',cls:'ok',ico:icoCheck},
+    {label:'Geçici Ban',value:tempC,color:'var(--amber)',cls:'warn',ico:icoWarn},
+    {label:'Kalıcı Ban',value:permC,color:'var(--red)',cls:'bad',ico:icoErr}
+  ]);
+
+  const pend=st.pending;
+  if(pend&&pend.id){el('deadmanBanner').classList.remove('hidden');el('pendingId').textContent=pend.id;}
+  else{el('deadmanBanner').classList.add('hidden');}
+
+  const rowHTML=withBtn=>threats.length?threats.map(t=>`<tr>
+    <td class="mono"><strong>${esc(t.ip)}</strong></td>
+    <td class="mono">${Number(t.score||0).toFixed(1)}</td>
+    <td class="mono">${(t.layers||[]).length}</td>
+    <td class="mono">${esc(t.recidivism||0)}</td>
+    <td><span class="badge ${t.last_action==='perm_ban'?'bad':t.last_action==='temp_ban'?'warn':'ok'}">${esc(t.last_action||'none')}</span></td>
+    <td>${withBtn?`<button class="btn sm" onclick="quickExplain('${esc(t.ip)}')">Detay</button>`:`<span class="mono muted">${esc((t.layers||[]).join(', '))}</span>`}</td>
+  </tr>`).join(''):'<tr><td colspan="6" class="muted">Aktif tehdit yok.</td></tr>';
+  el('dashThreatsBody').innerHTML=rowHTML(false);
+  el('fwThreatsBody').innerHTML=rowHTML(true);
+
+  el('dockerList').innerHTML=(dk.bridges||[]).length
+    ? (dk.bridges||[]).map(b=>`<div class="item"><span class="badge ok">PROTECTED</span> <strong class="mono">${esc(b)}</strong></div>`).join('')
+      +`<div class="muted" style="margin-top:8px">Alt ağlar: <span class="mono">${esc((dk.subnets||[]).join(', ')||'—')}</span></div>`
+    : '<span class="muted">Docker köprüsü algılanmadı.</span>';
+
+  el('invList').innerHTML=inv.length?inv.map(c=>{
+    const v=c.version||{};
+    const vs=v.valid?(v.has_patch?`${v.major}.${v.minor}.${v.patch}`:`${v.major}.${v.minor}`):'—';
+    return `<div class="item"><div class="item-top"><strong class="mono">${esc(c.name)} ${esc(vs)}</strong><span class="muted mono">${esc(c.binary)}</span></div></div>`;
+  }).join(''):'<span class="muted">Envanter verisi yok.</span>';
+
+  el('advList').innerHTML=advs.length?advs.map(f=>`<div class="item">
+    <div class="item-top">
+      <div><span class="badge ${sevClass(f.severity)}">${esc(f.severity)}</span> <strong class="mono">${esc(f.component)} ${esc(f.version)}</strong>${f.fixed_version?` <span class="muted">→ ${esc(f.fixed_version)}</span>`:''}</div>
+      <span class="badge ${f.confidence==='verify_backport'?'warn':'bad'}">${esc(f.confidence||'affected')}</span>
+    </div>
+    <div class="muted" style="margin-top:5px">${esc(f.id)}: ${esc(f.summary)}</div>
+    ${f.upgrade_hint?`<code class="cmd">${esc(f.upgrade_hint)}</code>`:''}
+  </div>`).join(''):'<span class="badge ok">TEMİZ</span> Bilinen CVE eşleşmesi yok.';
+
+  const ab=el('auditBadge');
+  ab.textContent=`${sc.grade||'—'} (${sc.percent??0}/100)`;
+  ab.className='badge '+(sc.percent>=80?'ok':sc.percent>=60?'warn':'bad');
+  el('checkList').innerHTML=(sc.checks||[]).map(c=>`<div class="item">
+    <div class="item-top"><div><span class="badge ${sevClass(c.status)}">${esc(c.status)}</span> <strong>${esc(c.title)}</strong></div><span class="mono muted">${c.points}/${c.max_points}</span></div>
+    ${c.recommendation?`<div class="muted" style="margin-top:4px">${esc(c.recommendation)}</div>`:''}
+  </div>`).join('');
+}
+
 async function refresh(){
+  if(location.protocol==='file:'){
+    el('previewBanner').classList.remove('hidden');
+    renderAll(DEMO_STATUS,DEMO_SCORE);
+    return;
+  }
+  el('previewBanner').classList.add('hidden');
   try{
     const [stRes,scRes]=await Promise.all([api('/ui/api/status'),api('/ui/api/score')]);
-    const st=stRes.data||{};
-    const mp=el('modePill');
-    mp.textContent=(st.mode||'-')+(st.dry_run?' DRY-RUN':' ENFORCING');
-    mp.className='pill '+(st.dry_run?'warn':'ok');
-    el('kpiTracked').textContent=st.tracked_ips??0;
-    el('kpiRing').textContent=`${st.ring_len??0} / ${st.ring_dropped??0}`;
-    el('kpiRej').textContent=st.rejected??0;
-    const dk=st.docker||{};
-    el('kpiDocker').textContent=(dk.bridges||[]).length;
-    el('kpiSubnets').textContent=(dk.subnets||[]).join(', ')||'Docker koprusu yok';
-
-    const pend=st.pending;
-    if(pend&&pend.id){
-      el('deadmanBanner').classList.remove('hidden');
-      el('pendingId').textContent=pend.id;
-    }else{
-      el('deadmanBanner').classList.add('hidden');
-    }
-
-    const tb=el('threatsBody');
-    const threats=st.top_threats||[];
-    tb.innerHTML=threats.length?threats.map(t=>`<tr>
-      <td class="mono">${esc(t.ip)}</td>
-      <td class="mono">${Number(t.score||0).toFixed(1)}</td>
-      <td class="mono">${esc((t.layers||[]).join(', '))}</td>
-      <td class="mono">${esc(t.recidivism||0)}</td>
-      <td><span class="pill ${t.last_action==='perm_ban'?'bad':t.last_action==='temp_ban'?'warn':'ok'}">${esc(t.last_action||'none')}</span></td>
-      <td><button onclick="quickExplain('${esc(t.ip)}')">Detay</button></td>
-    </tr>`).join(''):'<tr><td colspan="6" class="muted">Aktif tehdit yok.</td></tr>';
-
-    const advs=st.advisories||[];
-    el('advList').innerHTML=advs.length?advs.map(f=>`<div class="item">
-      <div><span class="pill ${sevClass(f.severity)}">${esc(f.severity)}</span>
-      <strong class="mono"> ${esc(f.component)} ${esc(f.version)}</strong>
-      ${f.fixed_version?`<span class="muted"> -&gt; ${esc(f.fixed_version)}</span>`:''}
-      <span class="pill ${f.confidence==='verify_backport'?'warn':'bad'}" style="float:right">${esc(f.confidence||'affected')}</span></div>
-      <div class="muted" style="margin-top:4px">${esc(f.id)}: ${esc(f.summary)}</div>
-      ${f.upgrade_hint?`<code class="cmd">${esc(f.upgrade_hint)}</code>`:''}
-    </div>`).join(''):'<span class="pill ok">OK</span> Bilinen CVE eslesmesi yok.';
-
-    const sc=scRes.data||{};
-    el('kpiScore').textContent=`${sc.percent??0}/100`;
-    el('kpiGrade').textContent=`Not: ${sc.grade||'-'} (${sc.passed||0} gecti, ${sc.warnings||0} uyari, ${sc.failed||0} hata)`;
-    const sp=el('scorePill');
-    sp.textContent=`SCORE ${sc.grade||'-'} ${sc.percent??0}%`;
-    sp.className='pill '+(sc.percent>=80?'ok':sc.percent>=60?'warn':'bad');
-    el('checkList').innerHTML=(sc.checks||[]).map(c=>`<div class="item">
-      <span class="pill ${sevClass(c.status)}">${esc(c.status)}</span>
-      <strong> ${esc(c.title)}</strong>
-      <span class="mono muted" style="float:right">${c.points}/${c.max_points}</span>
-      ${c.recommendation?`<div class="muted" style="margin-top:4px">${esc(c.recommendation)}</div>`:''}
-    </div>`).join('');
+    el('errBanner').classList.add('hidden');
+    renderAll(stRes.data||{},scRes.data||{});
   }catch(e){
-    el('opMsg').textContent='Hata: '+e.message;
+    el('statusDot').className='dot bad';
+    el('errText').textContent='API bağlantısı başarısız: '+e.message;
+    el('errBanner').classList.remove('hidden');
   }
 }
 
 window.quickExplain=async ip=>{
+  location.hash='#/firewall';
   el('explainInput').value=ip;
   await doExplain();
 };
 async function doExplain(){
-  const ip=el('explainInput').value.trim();
-  if(!ip)return;
-  try{
-    const res=await api('/ui/api/explain?ip='+encodeURIComponent(ip));
-    el('explainOut').textContent=JSON.stringify(res.data,null,2);
-  }catch(e){el('explainOut').textContent='Hata: '+e.message;}
+  const ip=el('explainInput').value.trim();if(!ip)return;
+  try{const res=await api('/ui/api/explain?ip='+encodeURIComponent(ip));el('explainOut').textContent=JSON.stringify(res.data,null,2);}
+  catch(e){el('explainOut').textContent='Hata: '+e.message;}
 }
-el('explainBtn').onclick=doExplain;
 el('refreshBtn').onclick=refresh;
+el('explainBtn').onclick=doExplain;
 el('banBtn').onclick=async()=>{
   try{
-    await api('/ui/api/ban',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      target:el('banTarget').value.trim(),direction:el('banDir').value,duration:el('banTTL').value.trim(),reason:el('banReason').value.trim()
-    })});
-    el('opMsg').textContent='Ban uygulandi.';refresh();
+    await api('/ui/api/ban',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:el('banTarget').value.trim(),direction:el('banDir').value,duration:el('banTTL').value.trim(),reason:el('banReason').value.trim()})});
+    el('opMsg').textContent='Ban uygulandı.';refresh();
   }catch(e){el('opMsg').textContent='Hata: '+e.message;}
 };
 el('unbanBtn').onclick=async()=>{
   try{
     await api('/ui/api/unban?target='+encodeURIComponent(el('banTarget').value.trim()),{method:'POST'});
-    el('opMsg').textContent='Ban kaldirildi.';refresh();
+    el('opMsg').textContent='Ban kaldırıldı.';refresh();
   }catch(e){el('opMsg').textContent='Hata: '+e.message;}
 };
 el('confirmBtn').onclick=async()=>{
-  try{
-    await api('/ui/api/confirm?id='+encodeURIComponent(el('pendingId').textContent),{method:'POST'});
-    refresh();
-  }catch(e){el('opMsg').textContent='Hata: '+e.message;}
+  try{await api('/ui/api/confirm?id='+encodeURIComponent(el('pendingId').textContent),{method:'POST'});refresh();}
+  catch(e){el('errText').textContent='Hata: '+e.message;el('errBanner').classList.remove('hidden');}
 };
 el('waapBtn').onclick=async()=>{
-  try{
-    const res=await api('/ui/api/waap',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({log_path:el('logPathInput').value.trim()})});
-    el('waapOut').textContent=JSON.stringify(res.data,null,2);
-  }catch(e){el('waapOut').textContent='Hata: '+e.message;}
+  try{const r=await api('/ui/api/waap',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({log_path:el('waapLogInput').value.trim()})});el('waapOut').textContent=JSON.stringify(r.data,null,2);}
+  catch(e){el('waapOut').textContent='Hata: '+e.message;}
 };
 el('replayBtn').onclick=async()=>{
-  try{
-    const res=await api('/ui/api/replay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({log_path:el('logPathInput').value.trim(),service:'httpd'})});
-    el('waapOut').textContent=JSON.stringify(res.data,null,2);
-  }catch(e){el('waapOut').textContent='Hata: '+e.message;}
+  try{const r=await api('/ui/api/replay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({log_path:el('replayLogInput').value.trim(),service:el('replaySvc').value})});el('replayOut').textContent=JSON.stringify(r.data,null,2);}
+  catch(e){el('replayOut').textContent='Hata: '+e.message;}
 };
 el('malwareBtn').onclick=async()=>{
-  try{
-    const res=await api('/ui/api/malware',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dir:el('scanDirInput').value.trim()})});
-    el('hostOut').textContent=JSON.stringify(res.data,null,2);
-  }catch(e){el('hostOut').textContent='Hata: '+e.message;}
+  try{const r=await api('/ui/api/malware',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dir:el('scanDirInput').value.trim()})});el('malwareOut').textContent=JSON.stringify(r.data,null,2);}
+  catch(e){el('malwareOut').textContent='Hata: '+e.message;}
 };
 el('rblBtn').onclick=async()=>{
-  try{
-    const res=await api('/ui/api/rbl?ip='+encodeURIComponent(el('rblInput').value.trim()));
-    el('hostOut').textContent=JSON.stringify(res.data,null,2);
-  }catch(e){el('hostOut').textContent='Hata: '+e.message;}
+  try{const r=await api('/ui/api/rbl?ip='+encodeURIComponent(el('rblInput').value.trim()));el('rblOut').textContent=JSON.stringify(r.data,null,2);}
+  catch(e){el('rblOut').textContent='Hata: '+e.message;}
 };
 refresh();
-setInterval(refresh,5000);
+if(location.protocol!=='file:')setInterval(refresh,5000);
 </script>
 </body>
 </html>

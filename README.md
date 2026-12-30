@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="docs/assets/osfw-logo.svg" alt="Open Server Firewall (OSFW)" width="260">
+</p>
+
 # Open Server Firewall (`OSFW`)
 
 **Cross-platform (Linux & Windows Server), open-source (`Apache-2.0`), supply-chain-hardened stateful firewall, IPS, self-hosted WAAP, CVE advisory tracker, and hosting security suite.**
