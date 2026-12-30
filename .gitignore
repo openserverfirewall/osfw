@@ -3,3 +3,6 @@ dist/
 *.exe
 *.prev
 *.tmp
+
+__pycache__/
+*.pyc
