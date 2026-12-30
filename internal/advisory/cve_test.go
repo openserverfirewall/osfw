@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snowsoft/trustwall/internal/inventory"
-	"github.com/snowsoft/trustwall/internal/updater"
+	"github.com/openserverfw/osfw/internal/inventory"
+	"github.com/openserverfw/osfw/internal/updater"
 )
 
 func TestCVEVersionRangeMatchingAndBackportHints(t *testing.T) {

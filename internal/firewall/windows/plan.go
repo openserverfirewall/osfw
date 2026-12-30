@@ -4,7 +4,7 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/snowsoft/trustwall/pkg/protocol"
+	"github.com/openserverfw/osfw/pkg/protocol"
 )
 
 const RulePrefix = "nlkfw-block-"

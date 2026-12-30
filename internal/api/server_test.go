@@ -12,7 +12,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/snowsoft/trustwall/internal/ipc"
+	"github.com/openserverfw/osfw/internal/ipc"
 )
 
 type mockHandler struct {

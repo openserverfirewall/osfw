@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/snowsoft/trustwall/internal/ipc"
-	"github.com/snowsoft/trustwall/pkg/protocol"
+	"github.com/openserverfw/osfw/internal/ipc"
+	"github.com/openserverfw/osfw/pkg/protocol"
 )
 
 func TestWindowsRuleScopingAndSDDL(t *testing.T) {

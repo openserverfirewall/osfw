@@ -7,9 +7,9 @@ import (
 	"net/netip"
 	"time"
 
-	linuxlogs "github.com/snowsoft/trustwall/internal/logs/linux"
-	"github.com/snowsoft/trustwall/internal/policy"
-	"github.com/snowsoft/trustwall/internal/whitelist"
+	linuxlogs "github.com/openserverfw/osfw/internal/logs/linux"
+	"github.com/openserverfw/osfw/internal/policy"
+	"github.com/openserverfw/osfw/internal/whitelist"
 )
 
 // Reload atomically applies validated policy changes (dry_run, static/K8s whitelist entries)

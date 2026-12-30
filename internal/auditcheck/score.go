@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/snowsoft/trustwall/internal/advisory"
-	"github.com/snowsoft/trustwall/internal/docker"
-	"github.com/snowsoft/trustwall/internal/hardening"
-	"github.com/snowsoft/trustwall/internal/policy"
+	"github.com/openserverfw/osfw/internal/advisory"
+	"github.com/openserverfw/osfw/internal/docker"
+	"github.com/openserverfw/osfw/internal/hardening"
+	"github.com/openserverfw/osfw/internal/policy"
 )
 
 // CheckResult captures one scored security control check and actionable remediation guidance.

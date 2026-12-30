@@ -11,13 +11,15 @@ class _Handler(BaseHTTPRequestHandler):
         return
 
     def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length) if length > 0 else b"{}"
         if self.headers.get("Authorization") != "Bearer secret":
             self.send_response(401)
+            self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(b'{"error":"unauthorized"}')
             return
-        length = int(self.headers.get("Content-Length", "0"))
-        body = json.loads(self.rfile.read(length).decode("utf-8"))
+        body = json.loads(raw.decode("utf-8"))
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()

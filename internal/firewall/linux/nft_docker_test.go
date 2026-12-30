@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snowsoft/trustwall/internal/docker"
-	"github.com/snowsoft/trustwall/internal/policy"
-	"github.com/snowsoft/trustwall/pkg/protocol"
+	"github.com/openserverfw/osfw/internal/docker"
+	"github.com/openserverfw/osfw/internal/policy"
+	"github.com/openserverfw/osfw/pkg/protocol"
 )
 
 func TestRenderNftRulesetWithDockerPreservesOutboundAndBlocksExternalIngress(t *testing.T) {

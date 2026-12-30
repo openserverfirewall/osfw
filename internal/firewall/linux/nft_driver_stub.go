@@ -7,8 +7,8 @@ import (
 	"errors"
 	"net/netip"
 
-	"github.com/snowsoft/trustwall/internal/firewall"
-	"github.com/snowsoft/trustwall/pkg/protocol"
+	"github.com/openserverfw/osfw/internal/firewall"
+	"github.com/openserverfw/osfw/pkg/protocol"
 )
 
 type stubNftDriver struct{ mode string }

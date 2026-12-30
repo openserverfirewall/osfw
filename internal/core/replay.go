@@ -8,14 +8,14 @@ import (
 	"sort"
 	"time"
 
-	"github.com/snowsoft/trustwall/internal/advisory"
-	"github.com/snowsoft/trustwall/internal/correlate"
-	"github.com/snowsoft/trustwall/internal/detect"
-	"github.com/snowsoft/trustwall/internal/inventory"
-	linuxlogs "github.com/snowsoft/trustwall/internal/logs/linux"
-	"github.com/snowsoft/trustwall/internal/policy"
-	"github.com/snowsoft/trustwall/internal/whitelist"
-	"github.com/snowsoft/trustwall/pkg/protocol"
+	"github.com/openserverfw/osfw/internal/advisory"
+	"github.com/openserverfw/osfw/internal/correlate"
+	"github.com/openserverfw/osfw/internal/detect"
+	"github.com/openserverfw/osfw/internal/inventory"
+	linuxlogs "github.com/openserverfw/osfw/internal/logs/linux"
+	"github.com/openserverfw/osfw/internal/policy"
+	"github.com/openserverfw/osfw/internal/whitelist"
+	"github.com/openserverfw/osfw/pkg/protocol"
 )
 
 // ReplayFinding summarizes one IP that Shadow Mode would have banned.

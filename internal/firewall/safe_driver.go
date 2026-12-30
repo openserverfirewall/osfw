@@ -7,8 +7,8 @@ import (
 	"net/netip"
 	"sync/atomic"
 
-	"github.com/snowsoft/trustwall/internal/whitelist"
-	"github.com/snowsoft/trustwall/pkg/protocol"
+	"github.com/openserverfw/osfw/internal/whitelist"
+	"github.com/openserverfw/osfw/pkg/protocol"
 )
 
 // SafeDriver wraps any Driver to enforce WhitelistGuard, FailClosed, and DryRun unconditionally.

@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/snowsoft/trustwall/internal/advisory"
-	"github.com/snowsoft/trustwall/internal/auditcheck"
-	"github.com/snowsoft/trustwall/internal/correlate"
-	"github.com/snowsoft/trustwall/internal/docker"
+	"github.com/openserverfw/osfw/internal/advisory"
+	"github.com/openserverfw/osfw/internal/auditcheck"
+	"github.com/openserverfw/osfw/internal/correlate"
+	"github.com/openserverfw/osfw/internal/docker"
 )
 
 const (

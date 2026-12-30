@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/snowsoft/trustwall/internal/ipc"
-	"github.com/snowsoft/trustwall/internal/metrics"
-	"github.com/snowsoft/trustwall/pkg/protocol"
+	"github.com/openserverfw/osfw/internal/ipc"
+	"github.com/openserverfw/osfw/internal/metrics"
+	"github.com/openserverfw/osfw/pkg/protocol"
 )
 
 const maxBodyBytes = 1024 * 1024 // 1 MiB

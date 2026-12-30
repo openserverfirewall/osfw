@@ -10,7 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/snowsoft/trustwall/configs"
+	"github.com/openserverfw/osfw/configs"
 )
 
 // FieldSource traces the effective origin of a configuration key.

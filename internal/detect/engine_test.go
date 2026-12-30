@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/snowsoft/trustwall/internal/updater"
-	"github.com/snowsoft/trustwall/pkg/protocol"
+	"github.com/openserverfw/osfw/internal/updater"
+	"github.com/openserverfw/osfw/pkg/protocol"
 )
 
 func TestEngineFeedRulesAndRateWindow(t *testing.T) {

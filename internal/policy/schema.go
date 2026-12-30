@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/snowsoft/trustwall/pkg/protocol"
+	"github.com/openserverfw/osfw/pkg/protocol"
 )
 
 const CurrentSchema = "nlkfw.config.v1"

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/snowsoft/trustwall/internal/ipc"
-	"github.com/snowsoft/trustwall/internal/policy"
+	"github.com/openserverfw/osfw/internal/ipc"
+	"github.com/openserverfw/osfw/internal/policy"
 )
 
 type stubHandler struct{}

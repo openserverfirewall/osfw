@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/snowsoft/trustwall/internal/advisory"
-	"github.com/snowsoft/trustwall/internal/alert"
-	"github.com/snowsoft/trustwall/internal/detect"
-	"github.com/snowsoft/trustwall/internal/docker"
-	"github.com/snowsoft/trustwall/internal/inventory"
-	"github.com/snowsoft/trustwall/internal/logs"
-	linuxlogs "github.com/snowsoft/trustwall/internal/logs/linux"
-	"github.com/snowsoft/trustwall/pkg/protocol"
+	"github.com/openserverfw/osfw/internal/advisory"
+	"github.com/openserverfw/osfw/internal/alert"
+	"github.com/openserverfw/osfw/internal/detect"
+	"github.com/openserverfw/osfw/internal/docker"
+	"github.com/openserverfw/osfw/internal/inventory"
+	"github.com/openserverfw/osfw/internal/logs"
+	linuxlogs "github.com/openserverfw/osfw/internal/logs/linux"
+	"github.com/openserverfw/osfw/pkg/protocol"
 )
 
 var reAccessLogStatus = regexp.MustCompile(`"[^"]*"\s+(\d{3})\b`)

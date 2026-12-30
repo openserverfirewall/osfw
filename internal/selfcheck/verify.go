@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/snowsoft/trustwall/internal/audit"
+	"github.com/openserverfw/osfw/internal/audit"
 )
 
 // Item represents one self-security integrity check for the OSFW binary and runtime files.

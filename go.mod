@@ -1,4 +1,4 @@
-module github.com/snowsoft/trustwall
+module github.com/openserverfw/osfw
 
 go 1.26.1
 

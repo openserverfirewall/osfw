@@ -3,7 +3,7 @@ package event
 import (
 	"sync"
 
-	"github.com/snowsoft/trustwall/pkg/protocol"
+	"github.com/openserverfw/osfw/pkg/protocol"
 )
 
 // RingBuffer is a bounded FIFO queue for normalized SecurityEvents.

@@ -13,16 +13,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/snowsoft/trustwall/internal/advisory"
-	"github.com/snowsoft/trustwall/internal/auditcheck"
-	"github.com/snowsoft/trustwall/internal/core"
-	"github.com/snowsoft/trustwall/internal/docker"
-	"github.com/snowsoft/trustwall/internal/ipc"
-	"github.com/snowsoft/trustwall/internal/malware"
-	"github.com/snowsoft/trustwall/internal/policy"
-	"github.com/snowsoft/trustwall/internal/reputation"
-	"github.com/snowsoft/trustwall/internal/waap"
-	"github.com/snowsoft/trustwall/pkg/protocol"
+	"github.com/openserverfw/osfw/internal/advisory"
+	"github.com/openserverfw/osfw/internal/auditcheck"
+	"github.com/openserverfw/osfw/internal/core"
+	"github.com/openserverfw/osfw/internal/docker"
+	"github.com/openserverfw/osfw/internal/ipc"
+	"github.com/openserverfw/osfw/internal/malware"
+	"github.com/openserverfw/osfw/internal/policy"
+	"github.com/openserverfw/osfw/internal/reputation"
+	"github.com/openserverfw/osfw/internal/waap"
+	"github.com/openserverfw/osfw/pkg/protocol"
 )
 
 //go:embed index.html

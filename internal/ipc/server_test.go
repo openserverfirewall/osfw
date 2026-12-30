@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/snowsoft/trustwall/pkg/protocol"
+	"github.com/openserverfw/osfw/pkg/protocol"
 )
 
 type stubHandler struct {

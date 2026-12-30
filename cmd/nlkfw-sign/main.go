@@ -10,7 +10,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/snowsoft/trustwall/internal/updater"
+	"github.com/openserverfw/osfw/internal/updater"
 )
 
 func main() {

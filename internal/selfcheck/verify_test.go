@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/snowsoft/trustwall/internal/audit"
+	"github.com/openserverfw/osfw/internal/audit"
 )
 
 func TestVerifyAuditChainAndTempBinaryCheck(t *testing.T) {

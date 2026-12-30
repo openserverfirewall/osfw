@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/snowsoft/trustwall/internal/updater"
+	"github.com/openserverfw/osfw/internal/updater"
 )
 
 // Config tunes brute-force rate-window detection.

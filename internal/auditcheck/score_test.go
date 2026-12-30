@@ -4,9 +4,9 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/snowsoft/trustwall/internal/advisory"
-	"github.com/snowsoft/trustwall/internal/docker"
-	"github.com/snowsoft/trustwall/internal/policy"
+	"github.com/openserverfw/osfw/internal/advisory"
+	"github.com/openserverfw/osfw/internal/docker"
+	"github.com/openserverfw/osfw/internal/policy"
 )
 
 type fakeProbe map[string]string

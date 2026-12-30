@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/snowsoft/trustwall/internal/inventory"
+	"github.com/openserverfw/osfw/internal/inventory"
 )
 
 const DefaultMaxVulnerabilities = 20000
