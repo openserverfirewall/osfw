@@ -14,7 +14,9 @@ import (
 var (
 	reSSH       = regexp.MustCompile(`(?i)(?:sshd|sshd-session)\[\d+\]:\s+(?:Failed password|Invalid user|Did not receive identification string|Connection closed by authenticating user).*?from\s+([0-9a-fA-F.:]+)\s+port\s+\d+`)
 	reDA        = regexp.MustCompile(`(?i)Failed Login Attempt:\s+\S+\s+([0-9a-fA-F.:]+)`)
+	reDAAlt     = regexp.MustCompile(`(?i)'([0-9a-fA-F.:]+)'\s+\d+\s+failed login attempts`)
 	reCPanel    = regexp.MustCompile(`(?i)FAILED LOGIN\s+\S+:\s+ip=([0-9a-fA-F.:]+)`)
+	rePlesk     = regexp.MustCompile(`(?i)Failed login attempt from IP\s+([0-9a-fA-F.:]+)`)
 	reMailTail  = regexp.MustCompile(`(?i)(?:rip=([0-9a-fA-F.:]+)|from=([0-9a-fA-F.:]+)|\[([0-9a-fA-F.:]+)\](?:\s*:\s*535|\s|$))`)
 	reModSecIP  = regexp.MustCompile(`(?i)\[client\s+([^\s\]]+)\]`)
 	reHTTP      = regexp.MustCompile(`^([0-9a-fA-F.:]+)\s+\S+\s+\S+\s+\[[^\]]+\]\s+"([^"]+)"\s+(\d{3})`)
@@ -97,6 +99,37 @@ func (p *Parser) ParseLine(serviceHint, line string, now time.Time) (protocol.Se
 			if ip, ok := parseAddr(m[1]); ok {
 				return protocol.SecurityEvent{SourceIP: ip, Service: "directadmin", EventType: "login_failure", Severity: 25, RawLine: line, Timestamp: now}, true
 			}
+		}
+		if m := reDAAlt.FindStringSubmatch(line); len(m) == 2 {
+			if ip, ok := parseAddr(m[1]); ok {
+				return protocol.SecurityEvent{SourceIP: ip, Service: "directadmin", EventType: "login_failure", Severity: 25, RawLine: line, Timestamp: now}, true
+			}
+		}
+	case "plesk":
+		if m := rePlesk.FindStringSubmatch(line); len(m) == 2 {
+			if ip, ok := parseAddr(m[1]); ok {
+				return protocol.SecurityEvent{SourceIP: ip, Service: "plesk", EventType: "login_failure", Severity: 25, RawLine: line, Timestamp: now}, true
+			}
+		}
+	case "coraza":
+		var rec struct {
+			ClientIP string `json:"client_ip"`
+			RuleID   string `json:"rule_id"`
+			Action   string `json:"action"`
+		}
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			return protocol.SecurityEvent{}, false
+		}
+		if ip, ok := parseAddr(rec.ClientIP); ok {
+			return protocol.SecurityEvent{
+				SourceIP:  ip,
+				Service:   "coraza",
+				EventType: "waf_block",
+				Severity:  30,
+				RawLine:   line,
+				Timestamp: now,
+				Fields:    map[string]string{"rule_id": rec.RuleID, "action": rec.Action},
+			}, true
 		}
 	case "cpanel":
 		if m := reCPanel.FindStringSubmatch(line); len(m) == 2 {
