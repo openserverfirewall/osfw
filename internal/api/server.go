@@ -79,6 +79,27 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
+func redactStatusForScope(resp ipc.Response, tok TokenEntry) ipc.Response {
+	if tok.HasScope(ScopeAdmin) || !resp.OK || resp.Data == nil {
+		return resp
+	}
+	m, ok := resp.Data.(map[string]any)
+	if !ok {
+		return resp
+	}
+	filtered := make(map[string]any, len(m))
+	for k, v := range m {
+		// Hide host recon map (binary paths, raw banners, unpatched CVEs, Docker subnets)
+		// from read-only monitoring tokens; require admin scope or local root IPC.
+		if k == "inventory" || k == "advisories" || k == "docker" {
+			continue
+		}
+		filtered[k] = v
+	}
+	resp.Data = filtered
+	return resp
+}
+
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	tok, ok := s.withAuth(w, r)
 	if !ok {
@@ -92,7 +113,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 		return
 	}
-	resp := s.handler.Handle(r.Context(), ipc.Request{ID: "rest-status", Op: "status"})
+	resp := redactStatusForScope(s.handler.Handle(r.Context(), ipc.Request{ID: "rest-status", Op: "status"}), tok)
 	code := http.StatusOK
 	if !resp.OK {
 		code = http.StatusInternalServerError
@@ -283,7 +304,7 @@ func (s *Server) dispatchMCPTool(ctx context.Context, w http.ResponseWriter, tok
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "missing read scope"})
 			return
 		}
-		resp := s.handler.Handle(ctx, ipc.Request{ID: "mcp-status", Op: "status"})
+		resp := redactStatusForScope(s.handler.Handle(ctx, ipc.Request{ID: "mcp-status", Op: "status"}), tok)
 		writeJSON(w, http.StatusOK, map[string]any{"jsonrpc": "2.0", "id": id, "result": resp})
 	case "apply_ban":
 		if !tok.HasScope(ScopeBan) {

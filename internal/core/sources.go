@@ -1,7 +1,11 @@
 package core
 
 import (
+	"encoding/json"
+	"math"
 	"net/netip"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +17,8 @@ import (
 	linuxlogs "github.com/snowsoft/trustwall/internal/logs/linux"
 	"github.com/snowsoft/trustwall/pkg/protocol"
 )
+
+var reAccessLogStatus = regexp.MustCompile(`"[^"]*"\s+(\d{3})\b`)
 
 // ProtectDocker registers discovered Docker subnets into WhitelistGuard so container
 // outbound, DNS, and inter-container traffic are NEVER blocked by TrustWall.
@@ -37,16 +43,51 @@ func (d *Daemon) SetInventory(items []inventory.Component) {
 	d.mu.Unlock()
 }
 
-func extractLeadingIP(line string) (netip.Addr, bool) {
-	sp := strings.IndexByte(line, ' ')
+func isWebService(svc string) bool {
+	switch strings.ToLower(strings.TrimSpace(svc)) {
+	case "httpd", "nginx", "apache", "apache2", "caddy", "json_ja4", "k8s_json", "k8s", "modsecurity", "coraza", "waf":
+		return true
+	default:
+		return false
+	}
+}
+
+func extractClientIPAndStatus(line string, trusted []netip.Prefix) (netip.Addr, int, bool) {
+	trim := strings.TrimSpace(line)
+	if strings.HasPrefix(trim, "{") {
+		var rec struct {
+			RemoteAddr string `json:"remote_addr"`
+			ClientIP   string `json:"client_ip"`
+			XFF        string `json:"x_forwarded_for"`
+			Status     int    `json:"status"`
+		}
+		if err := json.Unmarshal([]byte(trim), &rec); err == nil {
+			raw := rec.RemoteAddr
+			if raw == "" {
+				raw = rec.ClientIP
+			}
+			if a, err := netip.ParseAddr(strings.TrimSpace(raw)); err == nil {
+				real := linuxlogs.ExtractClientIP(a, rec.XFF, trusted)
+				return real, rec.Status, real.IsValid()
+			}
+		}
+		return netip.Addr{}, 0, false
+	}
+	sp := strings.IndexByte(trim, ' ')
 	if sp <= 0 {
-		return netip.Addr{}, false
+		return netip.Addr{}, 0, false
 	}
-	a, err := netip.ParseAddr(line[:sp])
+	a, err := netip.ParseAddr(trim[:sp])
 	if err != nil {
-		return netip.Addr{}, false
+		return netip.Addr{}, 0, false
 	}
-	return a.Unmap(), true
+	status := 0
+	if m := reAccessLogStatus.FindStringSubmatch(trim); len(m) == 2 {
+		if n, serr := strconv.Atoi(m[1]); serr == nil {
+			status = n
+		}
+	}
+	return a.Unmap(), status, true
 }
 
 // LogSourceSpec describes a file-backed security log source tailed by the daemon.
@@ -86,6 +127,7 @@ func (d *Daemon) AttachSourcesAtEnd(specs []LogSourceSpec, trustedProxies []neti
 func (d *Daemon) attachSources(specs []LogSourceSpec, trustedProxies []netip.Prefix, seekEnd bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.trustedProxies = append([]netip.Prefix(nil), trustedProxies...)
 	d.parser = linuxlogs.NewParser(trustedProxies)
 	if d.buckets == nil {
 		d.buckets, _ = detect.NewLeakyBucketEngine(DefaultScenarios(), 50000)
@@ -110,6 +152,8 @@ func (d *Daemon) PollSourcesOnce(now time.Time) error {
 	parser := d.parser
 	buckets := d.buckets
 	adv := d.advisories
+	invFind := append([]advisory.Finding(nil), d.invFind...)
+	trusted := append([]netip.Prefix(nil), d.trustedProxies...)
 	d.mu.Unlock()
 
 	if parser == nil || len(sources) == 0 {
@@ -122,11 +166,17 @@ func (d *Daemon) PollSourcesOnce(now time.Time) error {
 		}
 		for _, ln := range lines {
 			ev, ok := parser.ParseLine(src.service, ln, now)
-			// Also catch modern CVE/.env/SSRF/PHP-CGI exploit attempts even on HTTP 404/200 lines.
+			advMatched := false
+			// Also catch modern CVE/.env/SSRF/PHP-CGI exploit attempts even on HTTP 404/non-200 lines.
 			if adv != nil {
-				if hit, matched := adv.MatchLine(ln); matched {
-					if !ok {
-						if ip, iok := extractLeadingIP(ln); iok {
+				if hit, matched := adv.MatchLineForService(src.service, ln); matched {
+					ip, status, iok := extractClientIPAndStatus(ln, trusted)
+					// Skip noisy synthetic bans on HTTP 200 for dual-use endpoints/query mentions.
+					if !ok && status == 200 && (hit.ID == "WP-XMLRPC" || hit.ID == "CLOUD-SSRF") {
+						matched = false
+					}
+					if matched {
+						if !ok && iok {
 							ev = protocol.SecurityEvent{
 								SourceIP:  ip,
 								Service:   src.service,
@@ -137,15 +187,17 @@ func (d *Daemon) PollSourcesOnce(now time.Time) error {
 								Fields:    map[string]string{"advisory_id": hit.ID},
 							}
 							ok = true
+							advMatched = true
+						} else if ok {
+							if hit.Severity > ev.Severity {
+								ev.Severity = hit.Severity
+							}
+							if ev.Fields == nil {
+								ev.Fields = make(map[string]string)
+							}
+							ev.Fields["advisory_id"] = hit.ID
+							advMatched = true
 						}
-					} else {
-						if hit.Severity > ev.Severity {
-							ev.Severity = hit.Severity
-						}
-						if ev.Fields == nil {
-							ev.Fields = make(map[string]string)
-						}
-						ev.Fields["advisory_id"] = hit.ID
 					}
 				}
 			}
@@ -163,14 +215,30 @@ func (d *Daemon) PollSourcesOnce(now time.Time) error {
 					ev.Severity = sev
 				}
 			}
-			// Keep regular single-hit severity capped, but allow high-confidence exploit probes up to 35
-			// so 3 distinct exploit probes (3*25 = 75 >= 70) trigger temp_ban quickly.
+			// Keep regular single-hit severity capped at 25; advisory exploit probes cap at 35
+			// before applying any EoL/CVE virtual-patch multiplier (capped at 55 after multiplier).
 			maxSev := 25
-			if ev.EventType == "exploit_probe" && maxSev < 30 {
-				maxSev = 30
+			if advMatched || ev.EventType == "exploit_probe" {
+				maxSev = 35
 			}
 			if ev.Severity > maxSev {
 				ev.Severity = maxSev
+			}
+			if advMatched && adv != nil && len(invFind) > 0 {
+				mult := adv.RecommendedMultiplier(src.service, invFind)
+				if isWebService(src.service) {
+					for _, comp := range []string{"php", "apache", "nginx"} {
+						if cm := adv.RecommendedMultiplier(comp, invFind); cm > mult {
+							mult = cm
+						}
+					}
+				}
+				if mult > 1.0 {
+					ev.Severity = int(math.Round(float64(ev.Severity) * mult))
+					if ev.Severity > 55 {
+						ev.Severity = 55
+					}
+				}
 			}
 			d.ring.Push(ev)
 		}

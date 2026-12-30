@@ -23,6 +23,11 @@ type Probe interface {
 	Interfaces() []string
 }
 
+// AddrProbe is optionally implemented by Probes that can inspect assigned interface CIDRs.
+type AddrProbe interface {
+	InterfaceAddrs(name string) []netip.Prefix
+}
+
 // LiveProbe inspects the real host for Docker configuration and bridge interfaces.
 type LiveProbe struct{}
 
@@ -52,6 +57,23 @@ func (LiveProbe) Interfaces() []string {
 	}
 	return out
 }
+func (LiveProbe) InterfaceAddrs(name string) []netip.Prefix {
+	ifc, err := net.InterfaceByName(name)
+	if err != nil {
+		return nil
+	}
+	addrs, err := ifc.Addrs()
+	if err != nil {
+		return nil
+	}
+	var out []netip.Prefix
+	for _, a := range addrs {
+		if pref, err := netip.ParsePrefix(a.String()); err == nil {
+			out = append(out, pref)
+		}
+	}
+	return out
+}
 
 // Info captures discovered Docker bridges and subnets that must never be blocked outbound.
 type Info struct {
@@ -60,34 +82,43 @@ type Info struct {
 	Subnets  []netip.Prefix `json:"subnets,omitempty"`
 }
 
-// Detect discovers Docker bridges (`docker0`, `br-<12hex>`) and subnets from `/etc/docker/daemon.json`
-// with zero manual configuration required.
+func isDockerBridge(name string) bool {
+	n := strings.ToLower(strings.TrimSpace(name))
+	return n == "docker0" || n == "docker_gwbridge" || reDockerBridge.MatchString(n)
+}
+
+// Detect discovers Docker bridges (`docker0`, `docker_gwbridge`, `br-<12hex>`) and subnets
+// from assigned bridge interface addresses and `/etc/docker/daemon.json` with zero manual config.
 func Detect(p Probe) Info {
 	if p == nil {
 		p = LiveProbe{}
 	}
 	var info Info
+	hasLinuxSignal := false
 	for _, rawIfc := range p.Interfaces() {
-		name := strings.ToLower(strings.TrimSpace(rawIfc))
-		if name == "docker0" || reDockerBridge.MatchString(name) {
+		if isDockerBridge(rawIfc) {
 			info.Detected = true
+			hasLinuxSignal = true
 			if !slices.Contains(info.Bridges, rawIfc) {
 				info.Bridges = append(info.Bridges, rawIfc)
 			}
 		}
 	}
-	if p.HasBinary("docker") || p.Exists("/var/run/docker.sock") || p.Exists("/etc/docker/daemon.json") {
+	hasSock := p.Exists("/var/run/docker.sock")
+	hasDaemonJSON := p.Exists("/etc/docker/daemon.json")
+	if hasSock || hasDaemonJSON {
+		info.Detected = true
+		hasLinuxSignal = true
+	}
+	if p.HasBinary("docker") {
 		info.Detected = true
 	}
 	if !info.Detected {
 		return info
 	}
+	slices.Sort(info.Bridges)
 
-	addSubnet := func(raw string) {
-		pref, err := netip.ParsePrefix(strings.TrimSpace(raw))
-		if err != nil {
-			return
-		}
+	addSubnetPrefix := func(pref netip.Prefix) {
 		cp, err := protocol.CanonicalPrefix(pref)
 		if err != nil {
 			return
@@ -96,11 +127,33 @@ func Detect(p Probe) Info {
 			info.Subnets = append(info.Subnets, cp)
 		}
 	}
+	addSubnet := func(raw string) {
+		pref, err := netip.ParsePrefix(strings.TrimSpace(raw))
+		if err != nil {
+			return
+		}
+		addSubnetPrefix(pref)
+	}
 
-	// Default Docker bridge subnet (always preserved when Docker is present).
-	addSubnet("172.17.0.0/16")
+	// Prefer actual CIDRs assigned to detected Docker bridge interfaces.
+	hasDocker0Addr := false
+	if ap, ok := p.(AddrProbe); ok {
+		for _, br := range info.Bridges {
+			for _, pref := range ap.InterfaceAddrs(br) {
+				if pref.Addr().IsLoopback() || pref.Addr().IsLinkLocalUnicast() {
+					continue
+				}
+				addSubnetPrefix(pref)
+				if strings.EqualFold(br, "docker0") && pref.Addr().Is4() {
+					hasDocker0Addr = true
+				}
+			}
+		}
+	}
 
+	hasExplicitBIP := false
 	if raw, ok := p.ReadFile("/etc/docker/daemon.json"); ok {
+		hasLinuxSignal = true
 		var cfg struct {
 			BIP                 string `json:"bip"`
 			FixedCIDRV6         string `json:"fixed-cidr-v6"`
@@ -111,17 +164,41 @@ func Detect(p Probe) Info {
 		}
 		if err := json.Unmarshal([]byte(raw), &cfg); err == nil {
 			if cfg.BIP != "" {
+				hasExplicitBIP = true
 				addSubnet(cfg.BIP)
 			}
 			if cfg.FixedCIDRV6 != "" {
 				addSubnet(cfg.FixedCIDRV6)
 			}
 			for _, pool := range cfg.DefaultAddressPools {
-				if pool.Base != "" {
-					addSubnet(pool.Base)
+				if pool.Base == "" {
+					continue
 				}
+				pref, err := netip.ParsePrefix(strings.TrimSpace(pool.Base))
+				if err != nil {
+					continue
+				}
+				// Refuse overly broad supernets (e.g. 10.0.0.0/8, 172.16.0.0/12) so we never
+				// silently disable banning across unrelated LAN/VPN/cloud-neighbor space.
+				if (pref.Addr().Is4() && pref.Bits() < 16) || (pref.Addr().Is6() && pref.Bits() < 48) {
+					continue
+				}
+				addSubnetPrefix(pref)
 			}
 		}
 	}
+
+	// Only fall back to default 172.17.0.0/16 on Linux-style Docker hosts when neither
+	// daemon.json `bip` nor an actual `docker0` IPv4 address was discovered.
+	if hasLinuxSignal && !hasExplicitBIP && !hasDocker0Addr {
+		addSubnet("172.17.0.0/16")
+	}
+
+	slices.SortFunc(info.Subnets, func(a, b netip.Prefix) int {
+		if c := a.Addr().Compare(b.Addr()); c != 0 {
+			return c
+		}
+		return a.Bits() - b.Bits()
+	})
 	return info
 }

@@ -195,8 +195,9 @@ func RenderNftRuleset(
 }
 
 // RenderNftRulesetWithDocker extends RenderNftRuleset with zero-config Docker awareness:
-// automatically merges Docker bridge subnets into whitelist, preserves container outbound,
-// DNS, and inter-container traffic, and blocks ONLY banned external IPs entering published ports.
+// emits Docker subnets into dedicated @docker_subnets_v4/@docker_subnets_v6 sets accepted ONLY
+// on detected Docker bridge interfaces (preventing external source-IP spoofing bypass), preserves
+// container outbound/DNS/inter-bridge traffic, and drops banned & feed IPs entering published ports.
 func RenderNftRulesetWithDocker(
 	p policy.Policy,
 	wl []netip.Prefix,
@@ -210,11 +211,14 @@ func RenderNftRulesetWithDocker(
 	b.WriteString("delete table inet nlkfw\n")
 	b.WriteString("table inet nlkfw {\n")
 
-	mergedWL := append([]netip.Prefix(nil), wl...)
+	wlV4, wlV6 := splitPrefixes(wl)
+	var dockerBridges []string
+	var dockerV4, dockerV6 []string
 	if dCtx.Detected {
-		mergedWL = append(mergedWL, dCtx.Subnets...)
+		dockerBridges = append([]string(nil), dCtx.Bridges...)
+		sort.Strings(dockerBridges)
+		dockerV4, dockerV6 = splitPrefixes(dCtx.Subnets)
 	}
-	wlV4, wlV6 := splitPrefixes(mergedWL)
 	writeSet := func(name, typ string, flags []string, timeout string, elems []string) {
 		fmt.Fprintf(&b, "    set %s {\n        type %s\n", name, typ)
 		if len(flags) > 0 {
@@ -231,6 +235,24 @@ func RenderNftRulesetWithDocker(
 
 	writeSet("whitelist_v4", "ipv4_addr", []string{"interval"}, "", wlV4)
 	writeSet("whitelist_v6", "ipv6_addr", []string{"interval"}, "", wlV6)
+	if dCtx.Detected && (len(dockerV4) > 0 || len(dockerV6) > 0) {
+		writeSet("docker_subnets_v4", "ipv4_addr", []string{"interval"}, "", dockerV4)
+		writeSet("docker_subnets_v6", "ipv6_addr", []string{"interval"}, "", dockerV6)
+	}
+
+	writeDockerScopedAccepts := func() {
+		if !dCtx.Detected || len(dockerBridges) == 0 {
+			return
+		}
+		for _, br := range dockerBridges {
+			if len(dockerV4) > 0 {
+				fmt.Fprintf(&b, "        iifname %q ip saddr @docker_subnets_v4 accept\n", br)
+			}
+			if len(dockerV6) > 0 {
+				fmt.Fprintf(&b, "        iifname %q ip6 saddr @docker_subnets_v6 accept\n", br)
+			}
+		}
+	}
 
 	bothV4, bothV6, inV4, inV6, err := splitBanPrefixes(activeBans)
 	if err != nil {
@@ -281,6 +303,7 @@ func RenderNftRulesetWithDocker(
 		for _, ifc := range []string{"lo", "cni0", "flannel.*", "cali*", "cilium_*", "kube-ipvs0"} {
 			fmt.Fprintf(&b, "        iifname %q accept\n", ifc)
 		}
+		writeDockerScopedAccepts()
 		b.WriteString("        ip saddr @whitelist_v4 accept\n")
 		b.WriteString("        ip6 saddr @whitelist_v6 accept\n")
 		b.WriteString("        ip saddr @block_both_v4 drop\n")
@@ -298,6 +321,7 @@ func RenderNftRulesetWithDocker(
 	b.WriteString("        meta l4proto ipv6-icmp accept\n")
 	b.WriteString("        udp sport 67 udp dport 68 accept\n")
 	b.WriteString("        udp sport 547 udp dport 546 accept\n")
+	writeDockerScopedAccepts()
 	b.WriteString("        ip saddr @whitelist_v4 accept\n")
 	b.WriteString("        ip6 saddr @whitelist_v6 accept\n")
 
@@ -342,6 +366,16 @@ func RenderNftRulesetWithDocker(
 	fmt.Fprintf(&b, "    chain output {\n        type filter hook output priority 0; policy %s;\n", outputPolicy)
 	b.WriteString(`        oifname "lo" accept` + "\n")
 	b.WriteString("        ct state established,related accept\n")
+	if dCtx.Detected && len(dockerBridges) > 0 {
+		for _, br := range dockerBridges {
+			if len(dockerV4) > 0 {
+				fmt.Fprintf(&b, "        oifname %q ip daddr @docker_subnets_v4 accept\n", br)
+			}
+			if len(dockerV6) > 0 {
+				fmt.Fprintf(&b, "        oifname %q ip6 daddr @docker_subnets_v6 accept\n", br)
+			}
+		}
+	}
 	b.WriteString("        ip daddr @whitelist_v4 accept\n")
 	b.WriteString("        ip6 daddr @whitelist_v6 accept\n")
 	b.WriteString("        ip daddr @block_both_v4 drop\n")
@@ -364,15 +398,15 @@ func RenderNftRulesetWithDocker(
 	}
 	b.WriteString("    }\n")
 
-	// Zero-config Docker forward chain: preserves container outbound, DNS, and inter-bridge traffic,
-	// while dropping banned external IPs targeting published container ports (never touches DOCKER-USER).
+	// Zero-config Docker forward chain: preserves container outbound, DNS, and inter-bridge traffic
+	// via `iifname` + conntrack, while dropping banned and threat-feed external IPs targeting published
+	// container ports (NO `oifname` accept, NEVER touches DOCKER-USER).
 	if dCtx.Detected {
 		b.WriteString("    chain forward {\n")
 		b.WriteString("        type filter hook forward priority -5; policy accept;\n")
 		b.WriteString("        ct state established,related accept\n")
-		for _, br := range dCtx.Bridges {
+		for _, br := range dockerBridges {
 			fmt.Fprintf(&b, "        iifname %q accept\n", br)
-			fmt.Fprintf(&b, "        oifname %q accept\n", br)
 		}
 		b.WriteString("        ip saddr @whitelist_v4 accept\n")
 		b.WriteString("        ip6 saddr @whitelist_v6 accept\n")
@@ -380,6 +414,11 @@ func RenderNftRulesetWithDocker(
 		b.WriteString("        ip6 saddr @block_both_v6 drop\n")
 		b.WriteString("        ip saddr @block_in_v4 drop\n")
 		b.WriteString("        ip6 saddr @block_in_v6 drop\n")
+		for _, fn := range feedNames {
+			safe := sanitizeFeedName(fn)
+			fmt.Fprintf(&b, "        ip saddr @feed_%s_v4 drop\n", safe)
+			fmt.Fprintf(&b, "        ip6 saddr @feed_%s_v6 drop\n", safe)
+		}
 		b.WriteString("    }\n")
 	}
 	b.WriteString("}\n")

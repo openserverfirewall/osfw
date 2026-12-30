@@ -40,14 +40,31 @@ func TestScanMultiPHPAndServices(t *testing.T) {
 	items := Scan(fakeInvProbe{
 		phpBins: []string{"/usr/local/php74/bin/php", "/opt/cpanel/ea-php81/root/usr/bin/php", "/usr/bin/php8.3"},
 		bins: map[string]string{
-			"/usr/local/php74/bin/php":                "PHP 7.4.33 (cli)",
-			"/opt/cpanel/ea-php81/root/usr/bin/php":   "PHP 8.1.30 (cli)",
-			"/usr/bin/php8.3":                         "PHP 8.3.14 (cli)",
-			"nginx":                                   "nginx version: nginx/1.24.0",
-			"sshd":                                    "OpenSSH_9.6p1",
+			"/usr/local/php74/bin/php":              "PHP 7.4.33 (cli)",
+			"/opt/cpanel/ea-php81/root/usr/bin/php": "PHP 8.1.30 (cli)",
+			"/usr/bin/php8.3":                       "PHP 8.3.14 (cli)",
+			"nginx":                                 "nginx version: nginx/1.24.0",
+			"sshd":                                  "OpenSSH_9.6p1",
+			"mariadb":                               "mysql  Ver 15.1 Distrib 10.6.16-MariaDB",
+			"mysql":                                 "mysql  Ver 15.1 Distrib 10.6.16-MariaDB",
+			"exim":                                  "error while loading shared libraries: libfoo.so.1.2",
 		},
 	})
-	if len(items) < 5 {
-		t.Fatalf("expected >= 5 inventory items (3 PHPs + nginx + sshd), got %+v", items)
+	if len(items) != 6 {
+		t.Fatalf("expected exactly 6 items (3 PHPs + nginx + sshd + deduplicated mariadb, ignoring bogus exim error), got %+v", items)
+	}
+	for _, it := range items {
+		if it.Name == "exim" {
+			t.Fatalf("shared library error must not be parsed as exim version: %+v", it)
+		}
+	}
+}
+
+func TestResolveSystemBinaryRejectsPathHijack(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("PATH", tmp)
+	// Even if a writable directory is first in PATH, Unix system binary resolution must ignore it.
+	if p := resolveUnixSystemBin("nginx", []string{"/nonexistent-nlkfw-dir"}); p != "" {
+		t.Fatalf("expected empty path when binary missing from fixed system dirs, got %q", p)
 	}
 }

@@ -30,32 +30,65 @@ type Expirer interface {
 	ReconcileExpired(ctx context.Context, now time.Time) error
 }
 
+// PolicyRenderer compiles policy, whitelist, active bans, and Docker info into a driver-native ruleset script.
+type PolicyRenderer func(p policy.Policy, wl []netip.Prefix, activeBans []protocol.BanRequest, dInfo docker.Info) ([]byte, error)
+
 // Daemon orchestrates event ingestion, detection, correlation, safe firewall enforcement,
 // persistent dead-man's switch recovery, and local IPC handling.
 type Daemon struct {
-	eff        *policy.EffectivePolicy
-	guard      *whitelist.Guard
-	rawDrv     firewall.Driver
-	safeDrv    *firewall.SafeDriver
-	queue      *firewall.ActionQueue
-	ring       *event.RingBuffer
-	detector   *detect.Engine
-	buckets    *detect.LeakyBucketEngine
-	advisories *advisory.Engine
-	correlator *correlate.Engine
-	parser     *linuxlogs.Parser
-	sources    []attachedSource
-	dockerInfo docker.Info
-	invItems   []inventory.Component
-	invFind    []advisory.Finding
-	store      *store.Store
-	auditLog   *audit.Log
+	eff            *policy.EffectivePolicy
+	guard          *whitelist.Guard
+	rawDrv         firewall.Driver
+	safeDrv        *firewall.SafeDriver
+	queue          *firewall.ActionQueue
+	ring           *event.RingBuffer
+	detector       *detect.Engine
+	buckets        *detect.LeakyBucketEngine
+	advisories     *advisory.Engine
+	correlator     *correlate.Engine
+	parser         *linuxlogs.Parser
+	trustedProxies []netip.Prefix
+	sources        []attachedSource
+	dockerInfo     docker.Info
+	invItems       []inventory.Component
+	invFind        []advisory.Finding
+	policyRenderer PolicyRenderer
+	store          *store.Store
+	auditLog       *audit.Log
 
 	confirmMu sync.Mutex
 	mu        sync.Mutex
 	stopCh    chan struct{}
 	doneCh    chan struct{}
 	started   bool
+}
+
+// SetPolicyRenderer registers an optional driver-specific ruleset compiler (e.g. nftables with Docker support)
+// invoked automatically on Start and Reload when DryRun is false.
+func (d *Daemon) SetPolicyRenderer(fn PolicyRenderer) {
+	d.mu.Lock()
+	d.policyRenderer = fn
+	d.mu.Unlock()
+}
+
+func (d *Daemon) syncPolicyRuleset(ctx context.Context) error {
+	d.mu.Lock()
+	fn := d.policyRenderer
+	p := d.eff.Policy
+	dInfo := d.dockerInfo
+	d.mu.Unlock()
+	if fn == nil || p.DryRun {
+		return nil
+	}
+	active, _ := d.rawDrv.ListActive(ctx)
+	script, err := fn(p, d.guard.Snapshot(), active, dInfo)
+	if err != nil {
+		return fmt.Errorf("render firewall policy failed: %w", err)
+	}
+	if err := d.rawDrv.SyncPolicy(ctx, script); err != nil {
+		return fmt.Errorf("sync firewall policy failed: %w", err)
+	}
+	return nil
 }
 
 func NewDaemon(eff *policy.EffectivePolicy, drv firewall.Driver, st *store.Store, al *audit.Log) (*Daemon, error) {
@@ -108,12 +141,16 @@ func NewDaemon(eff *policy.EffectivePolicy, drv firewall.Driver, st *store.Store
 	}, nil
 }
 
-// Start ensures the firewall driver is ready (in live mode), recovers any overdue
-// dead-man's switch rollback, starts the firewall queue, and begins polling/draining.
+// Start ensures the firewall driver is ready (in live mode), syncs the compiled policy ruleset
+// (including zero-config Docker rules if registered), recovers any overdue dead-man's switch rollback,
+// starts the firewall queue, and begins polling/draining.
 func (d *Daemon) Start(ctx context.Context) error {
 	if !d.eff.Policy.DryRun {
 		if err := d.safeDrv.EnsureReady(ctx); err != nil {
 			return fmt.Errorf("firewall driver EnsureReady failed: %w", err)
+		}
+		if err := d.syncPolicyRuleset(ctx); err != nil {
+			return err
 		}
 	}
 	if err := d.recoverPendingConfirm(ctx, time.Now().UTC()); err != nil {
@@ -333,18 +370,25 @@ func (d *Daemon) Handle(ctx context.Context, req ipc.Request) ipc.Response {
 		}
 		return ipc.Response{OK: true}
 	case "status":
+		d.mu.Lock()
+		dInfo := d.dockerInfo
+		invItems := append([]inventory.Component(nil), d.invItems...)
+		invFind := append([]advisory.Finding(nil), d.invFind...)
+		mode := d.eff.Policy.Mode
+		dryRun := d.eff.Policy.DryRun
+		d.mu.Unlock()
 		return ipc.Response{OK: true, Data: map[string]any{
-			"mode":         d.eff.Policy.Mode,
-			"dry_run":      d.eff.Policy.DryRun,
+			"mode":         mode,
+			"dry_run":      dryRun,
 			"ring_len":     d.ring.Len(),
 			"ring_dropped": d.ring.Dropped(),
 			"tracked_ips":  d.correlator.TrackedCount(),
 			"top_threats":  d.correlator.ExportTop(time.Now().UTC(), 10),
 			"rejected":     d.safeDrv.RejectedCount(),
 			"pending":      d.store.Get().PendingConfirm,
-			"docker":       d.dockerInfo,
-			"inventory":    d.invItems,
-			"advisories":   d.invFind,
+			"docker":       dInfo,
+			"inventory":    invItems,
+			"advisories":   invFind,
 		}}
 	default:
 		return ipc.Response{OK: false, Error: fmt.Sprintf("unknown op %q", req.Op)}

@@ -3,6 +3,7 @@ package inventory
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -14,9 +15,44 @@ import (
 )
 
 var (
-	reDistrib = regexp.MustCompile(`Distrib\s+(\d+\.\d+(?:\.\d+)?)`)
-	reSemver  = regexp.MustCompile(`(\d+)\.(\d+)(?:\.(\d+))?`)
+	reDistrib   = regexp.MustCompile(`Distrib\s+(\d+\.\d+(?:\.\d+)?)`)
+	reSemver    = regexp.MustCompile(`(\d+)\.(\d+)(?:\.(\d+))?`)
+	unixSysDirs = []string{"/usr/sbin", "/usr/bin", "/sbin", "/bin", "/usr/local/sbin", "/usr/local/bin"}
 )
+
+func resolveUnixSystemBin(name string, dirs []string) string {
+	if filepath.IsAbs(name) {
+		return name
+	}
+	for _, dir := range dirs {
+		cand := filepath.Join(dir, name)
+		fi, err := os.Stat(cand)
+		if err != nil || fi.IsDir() {
+			continue
+		}
+		if fi.Mode()&0o111 != 0 {
+			return cand
+		}
+	}
+	return ""
+}
+
+func looksLikeErrorBanner(s string) bool {
+	l := strings.ToLower(s)
+	for _, needle := range []string{
+		"shared libraries",
+		"command not found",
+		"not recognized",
+		"permission denied",
+		"no such file or directory",
+		"cannot execute",
+	} {
+		if strings.Contains(l, needle) {
+			return true
+		}
+	}
+	return false
+}
 
 // Semver holds a parsed Major.Minor.Patch version.
 type Semver struct {
@@ -97,23 +133,37 @@ func (LiveProbe) FindPHPBinaries() []string {
 			`C:\php\php.exe`,
 			`C:\tools\php*\php.exe`,
 			`C:\Program Files\PHP\*\php.exe`,
+			`C:\xampp\php\php.exe`,
+			`C:\wamp64\bin\php\php*\php.exe`,
 		}
 	} else {
 		patterns = []string{
 			"/usr/bin/php",
 			"/usr/bin/php[0-9].[0-9]",
 			"/usr/local/php*/bin/php",
+			"/usr/local/lsws/lsphp*/bin/php",
 			"/opt/cpanel/ea-php*/root/usr/bin/php",
+			"/opt/plesk/php/*/bin/php",
+			"/opt/alt/php*/usr/bin/php",
 			"/opt/remi/php*/root/usr/bin/php",
 		}
 	}
 	var out []string
+	seenReal := make(map[string]bool)
 	for _, pat := range patterns {
 		matches, err := filepath.Glob(pat)
 		if err != nil {
 			continue
 		}
 		for _, m := range matches {
+			real := m
+			if rp, err := filepath.EvalSymlinks(m); err == nil {
+				real = rp
+			}
+			if seenReal[real] {
+				continue
+			}
+			seenReal[real] = true
 			if !slices.Contains(out, m) {
 				out = append(out, m)
 			}
@@ -123,14 +173,30 @@ func (LiveProbe) FindPHPBinaries() []string {
 }
 
 func (LiveProbe) RunVersion(bin string, args ...string) (string, bool) {
+	resolved := bin
+	if !filepath.IsAbs(bin) {
+		if runtime.GOOS != "windows" {
+			// On Unix, NEVER execute bare binary names from inherited PATH (PATH-hijack protection).
+			resolved = resolveUnixSystemBin(bin, unixSysDirs)
+			if resolved == "" {
+				return "", false
+			}
+		} else {
+			rp, err := exec.LookPath(bin)
+			if err != nil {
+				return "", false
+			}
+			resolved = rp
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, args...).CombinedOutput()
+	out, err := exec.CommandContext(ctx, resolved, args...).CombinedOutput()
 	if err != nil && len(out) == 0 {
 		return "", false
 	}
 	s := strings.TrimSpace(string(out))
-	if s == "" {
+	if s == "" || looksLikeErrorBanner(s) {
 		return "", false
 	}
 	// Keep only first line to keep reports compact.
@@ -141,27 +207,31 @@ func (LiveProbe) RunVersion(bin string, args ...string) (string, bool) {
 }
 
 type svcCmd struct {
-	name string
-	bin  string
-	args []string
+	name   string
+	bin    string
+	args   []string
+	banner *regexp.Regexp
 }
 
-var standardServices = []svcCmd{
-	{name: "nginx", bin: "nginx", args: []string{"-v"}},
-	{name: "apache", bin: "httpd", args: []string{"-v"}},
-	{name: "apache", bin: "apache2", args: []string{"-v"}},
-	{name: "caddy", bin: "caddy", args: []string{"version"}},
-	{name: "openssh", bin: "sshd", args: []string{"-V"}},
-	{name: "openssl", bin: "openssl", args: []string{"version"}},
-	{name: "exim", bin: "exim", args: []string{"-bV"}},
-	{name: "postfix", bin: "postconf", args: []string{"mail_version"}},
-	{name: "dovecot", bin: "dovecot", args: []string{"--version"}},
-	{name: "mariadb", bin: "mariadb", args: []string{"--version"}},
-	{name: "mysql", bin: "mysql", args: []string{"--version"}},
-	{name: "postgresql", bin: "postgres", args: []string{"--version"}},
-	{name: "redis", bin: "redis-server", args: []string{"--version"}},
-	{name: "docker", bin: "docker", args: []string{"--version"}},
-}
+var (
+	rePHPBanner = regexp.MustCompile(`(?i)^php\s+\d`)
+	standardServices = []svcCmd{
+		{name: "nginx", bin: "nginx", args: []string{"-v"}, banner: regexp.MustCompile(`(?i)^nginx\s+version:\s+nginx/`)},
+		{name: "apache", bin: "httpd", args: []string{"-v"}, banner: regexp.MustCompile(`(?i)^server\s+version:\s+apache/`)},
+		{name: "apache", bin: "apache2", args: []string{"-v"}, banner: regexp.MustCompile(`(?i)^server\s+version:\s+apache/`)},
+		{name: "caddy", bin: "caddy", args: []string{"version"}, banner: regexp.MustCompile(`(?i)^v?\d+\.\d+`)},
+		{name: "openssh", bin: "sshd", args: []string{"-V"}, banner: regexp.MustCompile(`(?i)^openssh_`)},
+		{name: "openssl", bin: "openssl", args: []string{"version"}, banner: regexp.MustCompile(`(?i)^openssl\s+\d`)},
+		{name: "exim", bin: "exim", args: []string{"-bV"}, banner: regexp.MustCompile(`(?i)^exim\s+version`)},
+		{name: "postfix", bin: "postconf", args: []string{"mail_version"}, banner: regexp.MustCompile(`(?i)mail_version\s*=\s*\d`)},
+		{name: "dovecot", bin: "dovecot", args: []string{"--version"}, banner: regexp.MustCompile(`^\d+\.\d+`)},
+		{name: "mariadb", bin: "mariadb", args: []string{"--version"}, banner: regexp.MustCompile(`(?i)(?:mysql|mariadb|distrib)`)},
+		{name: "mysql", bin: "mysql", args: []string{"--version"}, banner: regexp.MustCompile(`(?i)(?:mysql|mariadb|distrib)`)},
+		{name: "postgresql", bin: "postgres", args: []string{"--version"}, banner: regexp.MustCompile(`(?i)^postgres\s+\(postgresql\)`)},
+		{name: "redis", bin: "redis-server", args: []string{"--version"}, banner: regexp.MustCompile(`(?i)^redis\s+server`)},
+		{name: "docker", bin: "docker", args: []string{"--version"}, banner: regexp.MustCompile(`(?i)^docker\s+version`)},
+	}
+)
 
 // Scan enumerates installed PHP versions and major web/mail/db/SSH services.
 func Scan(p Probe) []Component {
@@ -172,14 +242,18 @@ func Scan(p Probe) []Component {
 	seenPHP := make(map[string]bool)
 	for _, phpBin := range p.FindPHPBinaries() {
 		raw, ok := p.RunVersion(phpBin, "-v")
-		if !ok {
+		if !ok || looksLikeErrorBanner(raw) || !rePHPBanner.MatchString(raw) {
 			continue
 		}
 		sv := ParseSemver(raw)
 		if !sv.Valid {
 			continue
 		}
-		key := phpBin + "|" + sv.String()
+		real := phpBin
+		if rp, err := filepath.EvalSymlinks(phpBin); err == nil {
+			real = rp
+		}
+		key := real + "|" + sv.String()
 		if seenPHP[key] {
 			continue
 		}
@@ -191,9 +265,13 @@ func Scan(p Probe) []Component {
 			Binary:  phpBin,
 		})
 	}
+	seenSvc := make(map[string]bool)
 	for _, sc := range standardServices {
 		raw, ok := p.RunVersion(sc.bin, sc.args...)
-		if !ok {
+		if !ok || looksLikeErrorBanner(raw) {
+			continue
+		}
+		if sc.banner != nil && !sc.banner.MatchString(raw) {
 			continue
 		}
 		sv := ParseSemver(raw)
@@ -204,6 +282,11 @@ func Scan(p Probe) []Component {
 		if (sc.name == "mysql" || sc.name == "mariadb") && strings.Contains(strings.ToLower(raw), "mariadb") {
 			name = "mariadb"
 		}
+		dedupKey := name + "|" + sv.String()
+		if seenSvc[dedupKey] {
+			continue
+		}
+		seenSvc[dedupKey] = true
 		out = append(out, Component{
 			Name:    name,
 			Version: sv,

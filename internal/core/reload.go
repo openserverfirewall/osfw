@@ -1,9 +1,11 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/netip"
+	"time"
 
 	"github.com/snowsoft/trustwall/internal/policy"
 	"github.com/snowsoft/trustwall/internal/whitelist"
@@ -52,6 +54,13 @@ func (d *Daemon) Reload(eff *policy.EffectivePolicy) error {
 
 	if err := d.guard.SetDynamic("config_reload", entries); err != nil {
 		return err
+	}
+	if !p.DryRun {
+		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := d.syncPolicyRuleset(sctx); err != nil {
+			return err
+		}
 	}
 	_ = whitelist.Config{} // keep explicit package link
 	if d.auditLog != nil {

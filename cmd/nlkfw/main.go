@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"os/signal"
 	"runtime"
@@ -30,9 +31,10 @@ import (
 	"github.com/snowsoft/trustwall/internal/store"
 	"github.com/snowsoft/trustwall/internal/updater"
 	"github.com/snowsoft/trustwall/internal/whitelist"
+	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
-const Version = "0.2.0"
+const Version = "0.2.1"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -334,6 +336,7 @@ func cmdDaemon(args []string) error {
 
 	host := osdetect.DetectHost(nil)
 	var drv firewall.Driver
+	useNftRenderer := false
 	switch {
 	case runtime.GOOS == "windows":
 		drv = winfw.NewWindowsDriver(nil)
@@ -342,18 +345,27 @@ func cmdDaemon(args []string) error {
 	case host.RecommendedMode == "iptables_legacy":
 		drv = linuxfw.NewIptablesDriver("iptables", "ip6tables", "ipset", nil)
 	default:
-		drv = linuxfw.NewNftDriver("nft", eff.Policy.Mode, false)
+		drv = linuxfw.NewNftDriver("nft", eff.Policy.Mode, eff.Policy.Mode == "k8s_safe")
+		useNftRenderer = true
 	}
 	d, err := core.NewDaemon(eff, drv, st, al)
 	if err != nil {
 		return err
 	}
 	dInfo := docker.Detect(nil)
-	if dInfo.Detected {
+	if dInfo.Detected && (len(dInfo.Bridges) > 0 || len(dInfo.Subnets) > 0) {
 		d.ProtectDocker(dInfo)
 		fmt.Fprintf(os.Stderr, "[info] Docker detected; preserving bridges=%v subnets=%v\n", dInfo.Bridges, dInfo.Subnets)
 	}
-	d.SetInventory(inventory.Scan(nil))
+	if useNftRenderer {
+		d.SetPolicyRenderer(func(p policy.Policy, wl []netip.Prefix, activeBans []protocol.BanRequest, di docker.Info) ([]byte, error) {
+			script, rerr := linuxfw.RenderNftRulesetWithDocker(p, wl, activeBans, nil, p.Mode == "k8s_safe", di)
+			if rerr != nil {
+				return nil, rerr
+			}
+			return []byte(script), nil
+		})
+	}
 	for _, w := range host.Warnings {
 		fmt.Fprintf(os.Stderr, "[warning] %s\n", w)
 	}
@@ -372,6 +384,11 @@ func cmdDaemon(args []string) error {
 		return err
 	}
 	defer d.Stop()
+
+	// Run runtime/service inventory probe asynchronously so startup never blocks IPC or log tailing.
+	go func() {
+		d.SetInventory(inventory.Scan(nil))
+	}()
 
 	if eff.Policy.IPC.Enabled && runtime.GOOS != "windows" {
 		sp := *sockPath

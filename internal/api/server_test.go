@@ -21,6 +21,15 @@ type mockHandler struct {
 
 func (m *mockHandler) Handle(_ context.Context, req ipc.Request) ipc.Response {
 	m.lastOp = req.Op
+	if req.Op == "status" {
+		return ipc.Response{ID: req.ID, OK: true, Data: map[string]any{
+			"op":         req.Op,
+			"mode":       "native",
+			"inventory":  []string{"php 7.4.33"},
+			"advisories": []string{"PHP-EOL"},
+			"docker":     map[string]any{"detected": true},
+		}}
+	}
 	return ipc.Response{ID: req.ID, OK: true, Data: map[string]any{"op": req.Op}}
 }
 
@@ -99,7 +108,7 @@ func TestAPIServerIPLockSpoofedXFFAndScopes(t *testing.T) {
 		t.Fatalf("expected 401 on invalid token, got %d", rr2.Code)
 	}
 
-	// 3. Allowed IP + read token on GET /v1/status -> 200 OK
+	// 3. Allowed IP + read token on GET /v1/status -> 200 OK, sensitive recon fields redacted!
 	req3 := httptest.NewRequest(http.MethodGet, "/v1/status", nil)
 	req3.RemoteAddr = "198.51.100.10:5555"
 	req3.Header.Set("Authorization", "Bearer tok-read")
@@ -107,6 +116,31 @@ func TestAPIServerIPLockSpoofedXFFAndScopes(t *testing.T) {
 	h.ServeHTTP(rr3, req3)
 	if rr3.Code != http.StatusOK {
 		t.Fatalf("expected 200 on status with read token, got %d", rr3.Code)
+	}
+	var roResp struct {
+		Data map[string]any `json:"data"`
+	}
+	_ = json.Unmarshal(rr3.Body.Bytes(), &roResp)
+	for _, hidden := range []string{"inventory", "advisories", "docker"} {
+		if _, exists := roResp.Data[hidden]; exists {
+			t.Fatalf("read-only token must NOT receive %q recon field: %v", hidden, roResp.Data)
+		}
+	}
+
+	// 3b. Admin token receives full inventory/advisories/docker status.
+	req3b := httptest.NewRequest(http.MethodGet, "/v1/status", nil)
+	req3b.RemoteAddr = "198.51.100.10:5555"
+	req3b.Header.Set("Authorization", "Bearer tok-admin")
+	rr3b := httptest.NewRecorder()
+	h.ServeHTTP(rr3b, req3b)
+	var admResp struct {
+		Data map[string]any `json:"data"`
+	}
+	_ = json.Unmarshal(rr3b.Body.Bytes(), &admResp)
+	for _, visible := range []string{"inventory", "advisories", "docker"} {
+		if _, exists := admResp.Data[visible]; !exists {
+			t.Fatalf("admin token must receive %q field: %v", visible, admResp.Data)
+		}
 	}
 
 	// 4. Read token calling POST /v1/bans -> 403 Forbidden
