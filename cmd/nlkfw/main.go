@@ -23,6 +23,7 @@ import (
 	"github.com/openserverfirewall/osfw/internal/advisory"
 	"github.com/openserverfirewall/osfw/internal/audit"
 	"github.com/openserverfirewall/osfw/internal/auditcheck"
+	"github.com/openserverfirewall/osfw/internal/containercheck"
 	"github.com/openserverfirewall/osfw/internal/core"
 	"github.com/openserverfirewall/osfw/internal/correlate"
 	"github.com/openserverfirewall/osfw/internal/docker"
@@ -31,9 +32,11 @@ import (
 	linuxfw "github.com/openserverfirewall/osfw/internal/firewall/linux"
 	winfw "github.com/openserverfirewall/osfw/internal/firewall/windows"
 	"github.com/openserverfirewall/osfw/internal/hardening"
+	"github.com/openserverfirewall/osfw/internal/incident"
 	"github.com/openserverfirewall/osfw/internal/inventory"
 	"github.com/openserverfirewall/osfw/internal/ipc"
 	"github.com/openserverfirewall/osfw/internal/jails"
+	"github.com/openserverfirewall/osfw/internal/mailcheck"
 	"github.com/openserverfirewall/osfw/internal/malware"
 	"github.com/openserverfirewall/osfw/internal/modsec"
 	"github.com/openserverfirewall/osfw/internal/osdetect"
@@ -52,7 +55,7 @@ import (
 	"github.com/openserverfirewall/osfw/pkg/protocol"
 )
 
-const Version = "1.1.0"
+const Version = "1.2.5"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -108,6 +111,12 @@ func main() {
 		err = cmdPersist(os.Args[2:])
 	case "tls":
 		err = cmdTLS(os.Args[2:])
+	case "mail":
+		err = cmdMail(os.Args[2:])
+	case "container":
+		err = cmdContainer(os.Args[2:])
+	case "incident":
+		err = cmdIncident(os.Args[2:])
 	case "status":
 		err = cmdStatus(os.Args[2:])
 	case "top":
@@ -134,7 +143,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: osfw <version|discover|inventory|advisory|waap|malware|rbl|jails|modsec|sysctl|outbound|fim|persist|tls|self-check|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
+	fmt.Fprintln(os.Stderr, "usage: osfw <version|discover|inventory|advisory|waap|malware|rbl|jails|modsec|sysctl|outbound|fim|persist|tls|mail|container|incident|self-check|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -1468,6 +1477,114 @@ func cmdTLS(args []string) error {
 	default:
 		return fmt.Errorf("unknown tls subcommand %q (expected check|ports)", sub)
 	}
+}
+
+func cmdMail(args []string) error {
+	if len(args) < 1 || args[0] != "check" {
+		return fmt.Errorf("usage: osfw mail check --domain <example.com> [--selector default] [--queue /var/spool/postfix/active] [--json]")
+	}
+	fs := flag.NewFlagSet("mail check", flag.ContinueOnError)
+	domain := fs.String("domain", "", "domain name to inspect (MX/SPF/DMARC/DKIM)")
+	selector := fs.String("selector", "", "optional DKIM selector (e.g. default)")
+	queueDir := fs.String("queue", "", "optional local mail queue spool dir")
+	asJSON := fs.Bool("json", false, "output JSON")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *domain == "" {
+		return fmt.Errorf("--domain is required")
+	}
+	rep := mailcheck.InspectDomain(context.Background(), *domain, *selector, 5*time.Second)
+	if *queueDir != "" {
+		qc := mailcheck.CheckMailQueue(*queueDir)
+		rep.Checks = append(rep.Checks, qc)
+		if qc.Status == "fail" {
+			rep.OK = false
+		}
+	}
+	if *asJSON {
+		return printOut(rep, true)
+	}
+	fmt.Printf("Mail Security Check [%s]: ok=%v\n", rep.Domain, rep.OK)
+	for _, c := range rep.Checks {
+		fmt.Printf("  [%-4s] %-14s %s\n", strings.ToUpper(c.Status), c.ID, c.Detail)
+		if c.Fix != "" {
+			fmt.Printf("         -> %s\n", c.Fix)
+		}
+	}
+	return nil
+}
+
+func cmdContainer(args []string) error {
+	if len(args) < 1 || args[0] != "audit" {
+		return fmt.Errorf("usage: osfw container audit [--file inspect.json] [--json]")
+	}
+	fs := flag.NewFlagSet("container audit", flag.ContinueOnError)
+	file := fs.String("file", "", "optional docker inspect JSON file")
+	asJSON := fs.Bool("json", false, "output JSON")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	var finds []containercheck.Finding
+	var err error
+	if *file != "" {
+		raw, rerr := os.ReadFile(*file)
+		if rerr != nil {
+			return rerr
+		}
+		finds, err = containercheck.AnalyzeInspectJSON(raw)
+	} else {
+		var hasDocker bool
+		finds, hasDocker, err = containercheck.ScanLive(context.Background())
+		if !hasDocker {
+			if *asJSON {
+				return printOut([]containercheck.Finding{}, true)
+			}
+			fmt.Println("Container Audit: docker CLI not found on this host.")
+			return nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		return printOut(finds, true)
+	}
+	fmt.Printf("Container Security Audit: findings=%d\n", len(finds))
+	for _, f := range finds {
+		fmt.Printf("  [%-8s] %-18s %-16s %s\n", f.Severity, f.Container, f.Rule, f.Detail)
+		fmt.Printf("             -> %s\n", f.Fix)
+	}
+	return nil
+}
+
+func cmdIncident(args []string) error {
+	if len(args) < 1 || args[0] != "collect" {
+		return fmt.Errorf("usage: osfw incident collect --out <bundle.tar.gz> [--audit /var/log/nlkfw/audit.jsonl] [--tail 500] [--json]")
+	}
+	fs := flag.NewFlagSet("incident collect", flag.ContinueOnError)
+	outPath := fs.String("out", "osfw-incident.tar.gz", "output .tar.gz bundle path")
+	auditPath := fs.String("audit", "", "optional audit.jsonl path to include tail")
+	tailLines := fs.Int("tail", 500, "max audit log lines to include")
+	asJSON := fs.Bool("json", false, "output JSON")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	sum, err := incident.Collect(context.Background(), incident.Options{
+		OutputPath: *outPath,
+		AuditPath:  *auditPath,
+		TailLines:  *tailLines,
+		Version:    Version,
+	})
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		return printOut(sum, true)
+	}
+	fmt.Printf("Incident Bundle Created: %s\n  SHA-256: %s\n  outbound=%d persist=%d exposed_ports=%d containers=%d audit_lines=%d\n",
+		sum.BundlePath, sum.BundleSHA256, sum.OutboundCount, sum.PersistCount, sum.ExposedCount, sum.ContainerCount, sum.AuditTailLines)
+	return nil
 }
 
 func cmdSelfCheck(args []string) error {
