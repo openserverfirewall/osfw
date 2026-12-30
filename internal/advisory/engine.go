@@ -22,12 +22,18 @@ const (
 
 // Finding flags an End-of-Life (EoL) or known-vulnerable service version discovered on the host.
 type Finding struct {
-	Component string `json:"component"`
-	Version   string `json:"version"`
-	Binary    string `json:"binary"`
-	Severity  string `json:"severity"` // "critical" | "high" | "medium"
-	ID        string `json:"id"`
-	Summary   string `json:"summary"`
+	Component    string   `json:"component"`
+	Version      string   `json:"version"`
+	FixedVersion string   `json:"fixed_version,omitempty"`
+	Binary       string   `json:"binary"`
+	Severity     string   `json:"severity"`             // "critical" | "high" | "medium" | "low"
+	Confidence   string   `json:"confidence,omitempty"` // "affected" | "verify_backport"
+	CVSS         float64  `json:"cvss,omitempty"`
+	ID           string   `json:"id"`
+	Summary      string   `json:"summary"`
+	UpgradeHint  string   `json:"upgrade_hint,omitempty"`
+	Source       string   `json:"source,omitempty"`
+	References   []string `json:"references,omitempty"`
 }
 
 // SignatureRule is a pure-data RE2 exploit-attempt signature (no executable code).
@@ -46,23 +52,26 @@ type CompiledSignature struct {
 	Regexp   *regexp.Regexp
 }
 
-// AdvisoryFeed is the strict Channel 1 JSON payload for custom CVE/exploit signatures.
+// AdvisoryFeed is the strict Channel 1 JSON payload for custom CVE/exploit signatures and version-range advisories.
 type AdvisoryFeed struct {
-	Schema     string          `json:"schema"`
-	Version    uint64          `json:"version"`
-	Signatures []SignatureRule `json:"signatures,omitempty"`
+	Schema          string              `json:"schema"`
+	Version         uint64              `json:"version"`
+	Signatures      []SignatureRule     `json:"signatures,omitempty"`
+	Vulnerabilities []VulnerabilityRule `json:"vulnerabilities,omitempty"`
 }
 
-// LoadedFeed holds strictly validated, compiled RE2 signatures.
+// LoadedFeed holds strictly validated, compiled RE2 signatures and semver CVE rules.
 type LoadedFeed struct {
-	Version  uint64
-	Compiled []CompiledSignature
+	Version         uint64
+	Compiled        []CompiledSignature
+	Vulnerabilities []compiledVuln
 }
 
 // Engine evaluates host component inventory for EoL/CVE risk and matches modern exploit attempts.
 type Engine struct {
-	mu   sync.Mutex
-	sigs atomic.Pointer[[]CompiledSignature]
+	mu    sync.Mutex
+	sigs  atomic.Pointer[[]CompiledSignature]
+	vulns atomic.Pointer[[]compiledVuln]
 }
 
 func defaultSignatures() []SignatureRule {
@@ -80,7 +89,8 @@ func defaultSignatures() []SignatureRule {
 	}
 }
 
-// NewEngine constructs an advisory engine pre-loaded with 2024-2026 RE2 exploit signatures.
+// NewEngine constructs an advisory engine pre-loaded with 2024-2026 RE2 exploit signatures
+// and curated semver CVE rules.
 func NewEngine() *Engine {
 	e := &Engine{}
 	list := make([]CompiledSignature, 0, len(defaultSignatures()))
@@ -95,6 +105,14 @@ func NewEngine() *Engine {
 		}
 	}
 	e.sigs.Store(&list)
+
+	vlist := make([]compiledVuln, 0, len(defaultVulnerabilities()))
+	for _, vr := range defaultVulnerabilities() {
+		if cv, err := validateVulnerabilityRule(vr); err == nil {
+			vlist = append(vlist, cv)
+		}
+	}
+	e.vulns.Store(&vlist)
 	return e
 }
 
@@ -149,26 +167,51 @@ func LoadAdvisoryFeedJSONWithLimit(raw []byte, maxSignatures int) (*LoadedFeed, 
 			Regexp:   re,
 		})
 	}
-	return &LoadedFeed{Version: f.Version, Compiled: compiled}, nil
+	if len(f.Vulnerabilities) > DefaultMaxVulnerabilities {
+		return nil, fmt.Errorf("advisory feed exceeds max vulnerabilities (%d > %d)", len(f.Vulnerabilities), DefaultMaxVulnerabilities)
+	}
+	vulns := make([]compiledVuln, 0, len(f.Vulnerabilities))
+	for _, vr := range f.Vulnerabilities {
+		cv, err := validateVulnerabilityRule(vr)
+		if err != nil {
+			return nil, err
+		}
+		vulns = append(vulns, cv)
+	}
+	return &LoadedFeed{Version: f.Version, Compiled: compiled, Vulnerabilities: vulns}, nil
 }
 
-// AddFeed atomically appends validated custom feed signatures (copy-on-write, race-free).
+// AddFeed atomically appends validated custom feed signatures and CVE rules (copy-on-write, race-free).
 func (e *Engine) AddFeed(f *LoadedFeed) {
-	if f == nil || len(f.Compiled) == 0 {
+	if f == nil || (len(f.Compiled) == 0 && len(f.Vulnerabilities) == 0) {
 		return
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	cur := e.sigs.Load()
-	var next []CompiledSignature
-	if cur != nil {
-		next = make([]CompiledSignature, len(*cur), len(*cur)+len(f.Compiled))
-		copy(next, *cur)
-	} else {
-		next = make([]CompiledSignature, 0, len(f.Compiled))
+	if len(f.Compiled) > 0 {
+		cur := e.sigs.Load()
+		var next []CompiledSignature
+		if cur != nil {
+			next = make([]CompiledSignature, len(*cur), len(*cur)+len(f.Compiled))
+			copy(next, *cur)
+		} else {
+			next = make([]CompiledSignature, 0, len(f.Compiled))
+		}
+		next = append(next, f.Compiled...)
+		e.sigs.Store(&next)
 	}
-	next = append(next, f.Compiled...)
-	e.sigs.Store(&next)
+	if len(f.Vulnerabilities) > 0 {
+		cur := e.vulns.Load()
+		var next []compiledVuln
+		if cur != nil {
+			next = make([]compiledVuln, len(*cur), len(*cur)+len(f.Vulnerabilities))
+			copy(next, *cur)
+		} else {
+			next = make([]compiledVuln, 0, len(f.Vulnerabilities))
+		}
+		next = append(next, f.Vulnerabilities...)
+		e.vulns.Store(&next)
+	}
 }
 
 func normalizeServiceFamily(svc string) string {
@@ -207,68 +250,88 @@ func (e *Engine) MatchLineForService(service, line string) (CompiledSignature, b
 	return CompiledSignature{}, false
 }
 
-// EvaluateInventory inspects detected versions for End-of-Life branches and known critical CVE ranges.
+// EvaluateInventory inspects detected versions for End-of-Life branches and known CVE ranges.
 func (e *Engine) EvaluateInventory(items []inventory.Component) []Finding {
+	return e.EvaluateInventoryForOS(items, "")
+}
+
+// EvaluateInventoryForOS inspects detected versions against EoL branches and all loaded CVE rules,
+// attaching OS-specific upgrade hints and distro-backport confidence labels.
+func (e *Engine) EvaluateInventoryForOS(items []inventory.Component, osFamily string) []Finding {
 	var out []Finding
+	seen := make(map[string]bool)
+	push := func(f Finding) {
+		key := f.Component + "|" + f.Binary + "|" + f.ID
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		if f.UpgradeHint == "" {
+			f.UpgradeHint = UpgradeCommand(f.Component, osFamily)
+		}
+		out = append(out, f)
+	}
+
+	vptr := e.vulns.Load()
 	for _, c := range items {
 		if !c.Version.Valid {
 			continue
 		}
-		switch strings.ToLower(c.Name) {
+		comp := strings.ToLower(c.Name)
+		switch comp {
 		case "php":
 			if c.Version.Major < 8 || (c.Version.Major == 8 && c.Version.Minor <= 1) {
-				out = append(out, Finding{
-					Component: "php",
-					Version:   c.Version.String(),
-					Binary:    c.Binary,
-					Severity:  "high",
-					ID:        "PHP-EOL",
-					Summary:   fmt.Sprintf("PHP %s is End-of-Life; virtual-patch tightening enabled for PHP-CGI/RCE probes.", c.Version.String()),
+				push(Finding{
+					Component:  "php",
+					Version:    c.Version.String(),
+					Binary:     c.Binary,
+					Severity:   "high",
+					Confidence: "affected",
+					ID:         "PHP-EOL",
+					Summary:    fmt.Sprintf("PHP %s is End-of-Life; virtual-patch tightening enabled for PHP-CGI/RCE probes.", c.Version.String()),
+					Source:     "builtin",
 				})
 			} else if c.Version.Major == 8 && c.Version.Minor == 2 {
-				out = append(out, Finding{
-					Component: "php",
-					Version:   c.Version.String(),
-					Binary:    c.Binary,
-					Severity:  "medium",
-					ID:        "PHP-8.2-EOL-WINDOW",
-					Summary:   fmt.Sprintf("PHP %s reaches security End-of-Life Dec 31, 2026; plan upgrade to PHP 8.3/8.4.", c.Version.String()),
+				push(Finding{
+					Component:  "php",
+					Version:    c.Version.String(),
+					Binary:     c.Binary,
+					Severity:   "medium",
+					Confidence: "affected",
+					ID:         "PHP-8.2-EOL-WINDOW",
+					Summary:    fmt.Sprintf("PHP %s reaches security End-of-Life Dec 31, 2026; plan upgrade to PHP 8.3/8.4.", c.Version.String()),
+					Source:     "builtin",
 				})
 			}
-		case "apache":
-			if c.Version.Major == 2 && c.Version.Minor == 4 && (c.Version.Patch == 49 || c.Version.Patch == 50) {
-				out = append(out, Finding{
-					Component: "apache",
-					Version:   c.Version.String(),
-					Binary:    c.Binary,
-					Severity:  "critical",
-					ID:        "CVE-2021-41773/42013",
-					Summary:   "Apache 2.4.49/2.4.50 vulnerable to path traversal & RCE; upgrade immediately.",
-				})
+		}
+
+		if vptr == nil {
+			continue
+		}
+		for _, cv := range *vptr {
+			if cv.rule.Component != comp {
+				continue
 			}
-		case "openssh":
-			// Broad heuristic flag for regreSSHion CVE-2024-6387 (8.5p1 <= v < 9.8p1).
-			if c.Version.Major == 8 && c.Version.Minor >= 5 || (c.Version.Major == 9 && c.Version.Minor < 8) {
-				out = append(out, Finding{
-					Component: "openssh",
-					Version:   c.Version.String(),
-					Binary:    c.Binary,
-					Severity:  "high",
-					ID:        "CVE-2024-6387-CHECK",
-					Summary:   "Verify distro security backport for OpenSSH regreSSHion (CVE-2024-6387).",
-				})
+			if !cv.matches(c.Version) {
+				continue
 			}
-		case "nginx":
-			if c.Version.Major == 1 && (c.Version.Minor < 24 || (c.Version.Minor == 25 && c.Version.Patch < 3)) {
-				out = append(out, Finding{
-					Component: "nginx",
-					Version:   c.Version.String(),
-					Binary:    c.Binary,
-					Severity:  "medium",
-					ID:        "NGINX-CVE-2023-44487-CHECK",
-					Summary:   "Older Nginx branch detected; verify HTTP/2 Rapid Reset (CVE-2023-44487) patch level.",
-				})
+			conf := "affected"
+			if cv.rule.Backport && osFamily != "windows" {
+				conf = "verify_backport"
 			}
+			push(Finding{
+				Component:    comp,
+				Version:      c.Version.String(),
+				FixedVersion: cv.rule.Fixed,
+				Binary:       c.Binary,
+				Severity:     cv.rule.Severity,
+				Confidence:   conf,
+				CVSS:         cv.rule.CVSS,
+				ID:           cv.rule.ID,
+				Summary:      cv.rule.Summary,
+				Source:       cv.rule.Source,
+				References:   cv.rule.References,
+			})
 		}
 	}
 	return out

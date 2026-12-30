@@ -1,7 +1,9 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/netip"
 	"regexp"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/snowsoft/trustwall/internal/advisory"
+	"github.com/snowsoft/trustwall/internal/alert"
 	"github.com/snowsoft/trustwall/internal/detect"
 	"github.com/snowsoft/trustwall/internal/docker"
 	"github.com/snowsoft/trustwall/internal/inventory"
@@ -31,16 +34,54 @@ func (d *Daemon) ProtectDocker(info docker.Info) {
 	}
 }
 
-// SetInventory stores discovered PHP/service versions and evaluates EoL/CVE advisories.
+// SetInventory stores discovered PHP/service versions, evaluates EoL/CVE advisories with
+// OS-specific upgrade hints, and dispatches rate-limited webhook alerts for critical/high findings.
 func (d *Daemon) SetInventory(items []inventory.Component) {
+	d.mu.Lock()
+	osFam := d.osFamily
+	notifier := d.notifier
+	adv := d.advisories
+	d.mu.Unlock()
+
 	var findings []advisory.Finding
-	if d.advisories != nil {
-		findings = d.advisories.EvaluateInventory(items)
+	if adv != nil {
+		findings = adv.EvaluateInventoryForOS(items, osFam)
 	}
 	d.mu.Lock()
 	d.invItems = items
 	d.invFind = findings
 	d.mu.Unlock()
+
+	if notifier != nil {
+		now := time.Now().UTC()
+		for _, f := range findings {
+			if f.Severity != "critical" && f.Severity != "high" {
+				continue
+			}
+			msg := fmt.Sprintf("%s %s affected by %s", f.Component, f.Version, f.ID)
+			if f.FixedVersion != "" {
+				msg += fmt.Sprintf(" (fixed in %s)", f.FixedVersion)
+			}
+			if f.UpgradeHint != "" {
+				msg += fmt.Sprintf(" — upgrade: %s", f.UpgradeHint)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			_, _ = notifier.Send(ctx, alert.Event{
+				Kind:      "advisory",
+				Target:    f.Component + ":" + f.ID,
+				Severity:  f.Severity,
+				Message:   msg,
+				Timestamp: now,
+				Meta: map[string]any{
+					"version":       f.Version,
+					"fixed_version": f.FixedVersion,
+					"confidence":    f.Confidence,
+					"cvss":          f.CVSS,
+				},
+			}, now)
+			cancel()
+		}
+	}
 }
 
 func isWebService(svc string) bool {

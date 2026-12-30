@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/snowsoft/trustwall/internal/advisory"
+	"github.com/snowsoft/trustwall/internal/alert"
 	"github.com/snowsoft/trustwall/internal/audit"
 	"github.com/snowsoft/trustwall/internal/correlate"
 	"github.com/snowsoft/trustwall/internal/detect"
@@ -54,6 +55,8 @@ type Daemon struct {
 	dockerDetector func() docker.Info
 	invItems       []inventory.Component
 	invFind        []advisory.Finding
+	osFamily       string
+	notifier       *alert.Notifier
 	policyRenderer PolicyRenderer
 	store          *store.Store
 	auditLog       *audit.Log
@@ -104,6 +107,27 @@ func (d *Daemon) RefreshDocker(ctx context.Context) (bool, error) {
 		})
 	}
 	return true, nil
+}
+
+// SetOSFamily informs the advisory engine of the host distro family for upgrade command hints.
+func (d *Daemon) SetOSFamily(fam string) {
+	d.mu.Lock()
+	d.osFamily = fam
+	d.mu.Unlock()
+}
+
+// SetNotifier attaches an optional rate-limited webhook notifier for bans and critical/high CVE advisories.
+func (d *Daemon) SetNotifier(n *alert.Notifier) {
+	d.mu.Lock()
+	d.notifier = n
+	d.mu.Unlock()
+}
+
+// LoadAdvisoryFeed adds a strictly validated custom CVE/RE2 advisory feed to the live daemon.
+func (d *Daemon) LoadAdvisoryFeed(f *advisory.LoadedFeed) {
+	if d.advisories != nil && f != nil {
+		d.advisories.AddFeed(f)
+	}
 }
 
 // SetPolicyRenderer registers an optional driver-specific ruleset compiler (e.g. nftables with Docker support)

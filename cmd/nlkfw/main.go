@@ -34,7 +34,7 @@ import (
 	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
-const Version = "0.3.0"
+const Version = "0.4.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -66,6 +66,8 @@ func main() {
 		err = cmdRecover(os.Args[2:])
 	case "inventory":
 		err = cmdInventory(os.Args[2:])
+	case "advisory":
+		err = cmdAdvisory(os.Args[2:])
 	case "status":
 		err = cmdStatus(os.Args[2:])
 	case "ban":
@@ -88,7 +90,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|inventory|status|ban|unban|explain-ip|replay|render-nft|config|import|audit|update|daemon|confirm|recover|csf> [args]")
+	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|inventory|advisory|status|ban|unban|explain-ip|replay|render-nft|config|import|audit|update|daemon|confirm|recover|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -364,6 +366,7 @@ func cmdDaemon(args []string) error {
 	if err != nil {
 		return err
 	}
+	d.SetOSFamily(host.OS.Family)
 	dInfo := docker.Detect(nil)
 	if dInfo.Detected && (len(dInfo.Bridges) > 0 || len(dInfo.Subnets) > 0) {
 		d.ProtectDocker(dInfo)
@@ -563,17 +566,98 @@ func cmdInventory(args []string) error {
 		return err
 	}
 	items := inventory.Scan(nil)
+	host := osdetect.DetectHost(nil)
 	adv := advisory.NewEngine()
-	findings := adv.EvaluateInventory(items)
+	findings := adv.EvaluateInventoryForOS(items, host.OS.Family)
 	if *asJSON {
-		return printOut(map[string]any{"components": items, "findings": findings}, true)
+		return printOut(map[string]any{"os_family": host.OS.Family, "components": items, "findings": findings}, true)
 	}
-	fmt.Printf("Discovered components: %d | advisories: %d\n", len(items), len(findings))
+	fmt.Printf("Discovered components: %d | advisories: %d (os=%s)\n", len(items), len(findings), host.OS.Family)
 	for _, c := range items {
 		fmt.Printf("  - %-12s %-10s %s\n", c.Name, c.Version.String(), c.Binary)
 	}
 	for _, f := range findings {
-		fmt.Printf("  [%s] %s %s (%s): %s\n", f.Severity, f.Component, f.Version, f.ID, f.Summary)
+		fmt.Printf("  [%s/%s] %s %s (%s): %s\n", f.Severity, f.Confidence, f.Component, f.Version, f.ID, f.Summary)
+		if f.UpgradeHint != "" {
+			fmt.Printf("      update: %s\n", f.UpgradeHint)
+		}
+	}
+	return nil
+}
+
+func cmdAdvisory(args []string) error {
+	if len(args) < 1 || args[0] != "check" {
+		return fmt.Errorf("usage: nlkfw advisory check [--os-family debian|rhel|windows] [--feed path] [--url https://...] [--root trust_roots.json] [--cache path] [--json]")
+	}
+	fs := flag.NewFlagSet("advisory check", flag.ContinueOnError)
+	osFam := fs.String("os-family", "", "override detected OS family (debian, rhel, windows)")
+	feedPath := fs.String("feed", "", "optional local trustwall.advisory.v1 JSON file")
+	feedURL := fs.String("url", "", "optional HTTPS advisory feed URL to sync")
+	rootPath := fs.String("root", "", "trust_roots.json path (recommended with --url to enforce Ed25519 signature verification)")
+	cachePath := fs.String("cache", "", "optional local cache path when syncing --url")
+	asJSON := fs.Bool("json", false, "output JSON report")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+
+	fam := *osFam
+	if fam == "" {
+		fam = osdetect.DetectHost(nil).OS.Family
+	}
+	adv := advisory.NewEngine()
+	if *feedPath != "" {
+		f, err := advisory.LoadAdvisoryFeedFile(*feedPath)
+		if err != nil {
+			return err
+		}
+		adv.AddFeed(f)
+	}
+	if *feedURL != "" {
+		var root *updater.TrustRoot
+		if *rootPath != "" {
+			rawRoot, err := os.ReadFile(*rootPath)
+			if err != nil {
+				return err
+			}
+			root, err = updater.VerifyTrustRootBytes(rawRoot, time.Now().UTC())
+			if err != nil {
+				return fmt.Errorf("invalid trust root: %w", err)
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		f, err := advisory.FetchSignedAdvisoryFeed(ctx, *feedURL, *cachePath, root, nil)
+		if err != nil {
+			return err
+		}
+		adv.AddFeed(f)
+	}
+
+	items := inventory.Scan(nil)
+	findings := adv.EvaluateInventoryForOS(items, fam)
+	if *asJSON {
+		return printOut(map[string]any{
+			"os_family":        fam,
+			"components":       items,
+			"findings":         findings,
+			"updates_required": len(findings) > 0,
+		}, true)
+	}
+	fmt.Printf("CVE Advisory Check (os=%s, components=%d, findings=%d)\n", fam, len(items), len(findings))
+	if len(findings) == 0 {
+		fmt.Println("  OK: no known vulnerabilities matched discovered versions.")
+		return nil
+	}
+	for _, f := range findings {
+		fix := ""
+		if f.FixedVersion != "" {
+			fix = " -> fixed in " + f.FixedVersion
+		}
+		fmt.Printf("  [%s/%s] %s %s%s (%s CVSS %.1f)\n", f.Severity, f.Confidence, f.Component, f.Version, fix, f.ID, f.CVSS)
+		fmt.Printf("      %s\n", f.Summary)
+		if f.UpgradeHint != "" {
+			fmt.Printf("      update: %s\n", f.UpgradeHint)
+		}
 	}
 	return nil
 }
