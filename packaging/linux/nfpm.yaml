@@ -1,0 +1,74 @@
+# nFPM configuration for Open Server Firewall (OSFW) .deb and .rpm packages.
+# Usage (from repo root):
+#   OSFW_VERSION=1.2.2 GOARCH=amd64 nfpm pkg -f packaging/linux/nfpm.yaml -p deb -t dist/
+#   OSFW_VERSION=1.2.2 GOARCH=amd64 nfpm pkg -f packaging/linux/nfpm.yaml -p rpm -t dist/
+name: "osfw"
+arch: "${GOARCH}"
+platform: "linux"
+version: "${OSFW_VERSION}"
+section: "admin"
+priority: "optional"
+maintainer: "Open Server Firewall <security@openserverfirewall.com>"
+description: |
+  Open Server Firewall (OSFW) — Apache-2.0, zero-dependency Go stateful firewall,
+  IPS, Docker/K8s guard, Fail2Ban jails, WAAP & CVE advisory engine.
+vendor: "Open Server Firewall"
+homepage: "https://openserverfirewall.com"
+license: "Apache-2.0"
+
+contents:
+  - src: "./dist/osfw-linux-${GOARCH}"
+    dst: "/usr/local/bin/osfw"
+    file_info:
+      mode: 0755
+  - src: "/usr/local/bin/osfw"
+    dst: "/usr/local/bin/nlkfw"
+    type: "symlink"
+  - src: "./dist/osfw-sign-linux-${GOARCH}"
+    dst: "/usr/local/bin/osfw-sign"
+    file_info:
+      mode: 0755
+  - src: "./dist/osfw-swap-linux-${GOARCH}"
+    dst: "/usr/local/bin/osfw-swap"
+    file_info:
+      mode: 0755
+  - src: "./configs/nlkfw.example.yaml"
+    dst: "/etc/nlkfw/nlkfw.yaml"
+    type: "config|noreplace"
+    file_info:
+      mode: 0600
+  - src: "./packaging/linux/nlkfw.service"
+    dst: "/lib/systemd/system/osfw.service"
+    file_info:
+      mode: 0644
+  - src: "./LICENSE"
+    dst: "/usr/share/doc/osfw/LICENSE"
+    file_info:
+      mode: 0644
+  - src: "./docs/openapi.yaml"
+    dst: "/usr/share/doc/osfw/openapi.yaml"
+    file_info:
+      mode: 0644
+  - dst: "/etc/nlkfw"
+    type: "dir"
+    file_info:
+      mode: 0750
+  - dst: "/var/lib/nlkfw"
+    type: "dir"
+    file_info:
+      mode: 0750
+  - dst: "/var/log/nlkfw"
+    type: "dir"
+    file_info:
+      mode: 0750
+
+scripts:
+  postinstall: "./packaging/linux/postinstall.sh"
+
+overrides:
+  rpm:
+    depends:
+      - systemd
+  deb:
+    recommends:
+      - nftables

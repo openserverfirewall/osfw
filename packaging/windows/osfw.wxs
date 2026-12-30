@@ -1,0 +1,37 @@
+<!-- WiX Toolset v4 template for Open Server Firewall (OSFW) Windows Server MSI.
+     Build on Windows with WiX v4 installed:
+       wix build packaging\windows\osfw.wxs -d Version=1.2.2 -d BinDir=dist -o dist\osfw-windows-amd64.msi -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Open Server Firewall (OSFW)"
+           Manufacturer="Open Server Firewall"
+           Version="$(var.Version).0"
+           UpgradeCode="8A6E4E1B-5F9D-4A21-9A2E-7A4D8B91C201"
+           Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of OSFW is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="OSFW" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DATAFOLDER" Name="nlkfw" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
+      <Component Id="OsfwExe" Guid="91F3A0D2-2C14-4F08-B621-2A7E9C43D102">
+        <File Id="osfw.exe" Source="$(var.BinDir)\osfw-windows-amd64.exe" Name="osfw.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="OsfwSwapExe" Guid="C2B84A71-7D5E-41A9-8E34-5D6B2A19E303">
+        <File Id="osfw_swap.exe" Source="$(var.BinDir)\osfw-swap-windows-amd64.exe" Name="osfw-swap.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="OsfwSignExe" Guid="D4E19F03-8B2A-47C6-9F11-8E3C6B42A404">
+        <File Id="osfw_sign.exe" Source="$(var.BinDir)\osfw-sign-windows-amd64.exe" Name="osfw-sign.exe" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="Open Server Firewall" Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+    </Feature>
+  </Package>
+</Wix>
