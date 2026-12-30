@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	_ "embed"
@@ -14,9 +15,13 @@ import (
 
 	"github.com/snowsoft/trustwall/internal/advisory"
 	"github.com/snowsoft/trustwall/internal/auditcheck"
+	"github.com/snowsoft/trustwall/internal/core"
 	"github.com/snowsoft/trustwall/internal/docker"
 	"github.com/snowsoft/trustwall/internal/ipc"
+	"github.com/snowsoft/trustwall/internal/malware"
 	"github.com/snowsoft/trustwall/internal/policy"
+	"github.com/snowsoft/trustwall/internal/reputation"
+	"github.com/snowsoft/trustwall/internal/waap"
 	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
@@ -120,7 +125,105 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/ui/api/ban", s.handleBan)
 	mux.HandleFunc("/ui/api/unban", s.handleUnban)
 	mux.HandleFunc("/ui/api/confirm", s.handleConfirm)
+	mux.HandleFunc("/ui/api/waap", s.handleWAAP)
+	mux.HandleFunc("/ui/api/malware", s.handleMalware)
+	mux.HandleFunc("/ui/api/rbl", s.handleRBL)
+	mux.HandleFunc("/ui/api/replay", s.handleReplay)
 	return mux
+}
+
+func (s *Server) handleWAAP(w http.ResponseWriter, r *http.Request) {
+	if !s.guard(w, r) {
+		return
+	}
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	var body struct {
+		LogPath string `json:"log_path"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || strings.TrimSpace(body.LogPath) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "log_path required"})
+		return
+	}
+	rep, err := waap.AnalyzeLogFile(strings.TrimSpace(body.LogPath), 5)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "data": rep})
+}
+
+func (s *Server) handleMalware(w http.ResponseWriter, r *http.Request) {
+	if !s.guard(w, r) {
+		return
+	}
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	var body struct {
+		Dir string `json:"dir"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || strings.TrimSpace(body.Dir) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "dir required"})
+		return
+	}
+	rep, err := malware.ScanDir(strings.TrimSpace(body.Dir), 50000)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "data": rep})
+}
+
+func (s *Server) handleRBL(w http.ResponseWriter, r *http.Request) {
+	if !s.guard(w, r) {
+		return
+	}
+	ipStr := strings.TrimSpace(r.URL.Query().Get("ip"))
+	addr, err := netip.ParseAddr(ipStr)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "valid public IPv4 required"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	rep, err := reputation.CheckIPv4(ctx, addr, nil, nil)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "data": rep})
+}
+
+func (s *Server) handleReplay(w http.ResponseWriter, r *http.Request) {
+	if !s.guard(w, r) {
+		return
+	}
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	var body struct {
+		LogPath string `json:"log_path"`
+		Service string `json:"service"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || strings.TrimSpace(body.LogPath) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "log_path required"})
+		return
+	}
+	svc := strings.TrimSpace(body.Service)
+	if svc == "" {
+		svc = "httpd"
+	}
+	rep, err := core.ReplayLogFile(strings.TrimSpace(body.LogPath), svc, s.cfg.Policy, nil, time.Now().UTC())
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "data": rep})
 }
 
 func (s *Server) guard(w http.ResponseWriter, r *http.Request) bool {

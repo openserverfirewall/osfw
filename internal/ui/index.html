@@ -116,6 +116,30 @@ code.cmd{display:block;margin-top:6px;padding:6px 8px;border-radius:6px;backgrou
       <div id="checkList" class="muted">Yukleniyor...</div>
     </div>
   </section>
+
+  <section class="two">
+    <div class="card">
+      <h2>WAAP API Kesfi &amp; BOLA / Shadow Replay</h2>
+      <div class="form-row">
+        <input id="logPathInput" class="mono" placeholder="/var/log/nginx/access.log">
+        <button id="waapBtn" class="primary">WAAP Analiz</button>
+        <button id="replayBtn">Replay</button>
+      </div>
+      <pre id="waapOut" class="mono muted" style="margin:0;white-space:pre-wrap;font-size:.76rem;max-height:220px;overflow:auto"></pre>
+    </div>
+    <div class="card">
+      <h2>Malware (Webshell) &amp; RBL Itibar Kontrolu</h2>
+      <div class="form-row">
+        <input id="scanDirInput" class="mono" placeholder="/var/www">
+        <button id="malwareBtn" class="primary">Webshell Tara</button>
+      </div>
+      <div class="form-row">
+        <input id="rblInput" class="mono" placeholder="Sunucu Public IPv4">
+        <button id="rblBtn">RBL Kontrol</button>
+      </div>
+      <pre id="hostOut" class="mono muted" style="margin:0;white-space:pre-wrap;font-size:.76rem;max-height:180px;overflow:auto"></pre>
+    </div>
+  </section>
 </main>
 
 <script>
@@ -229,6 +253,30 @@ el('confirmBtn').onclick=async()=>{
     await api('/ui/api/confirm?id='+encodeURIComponent(el('pendingId').textContent),{method:'POST'});
     refresh();
   }catch(e){el('opMsg').textContent='Hata: '+e.message;}
+};
+el('waapBtn').onclick=async()=>{
+  try{
+    const res=await api('/ui/api/waap',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({log_path:el('logPathInput').value.trim()})});
+    el('waapOut').textContent=JSON.stringify(res.data,null,2);
+  }catch(e){el('waapOut').textContent='Hata: '+e.message;}
+};
+el('replayBtn').onclick=async()=>{
+  try{
+    const res=await api('/ui/api/replay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({log_path:el('logPathInput').value.trim(),service:'httpd'})});
+    el('waapOut').textContent=JSON.stringify(res.data,null,2);
+  }catch(e){el('waapOut').textContent='Hata: '+e.message;}
+};
+el('malwareBtn').onclick=async()=>{
+  try{
+    const res=await api('/ui/api/malware',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dir:el('scanDirInput').value.trim()})});
+    el('hostOut').textContent=JSON.stringify(res.data,null,2);
+  }catch(e){el('hostOut').textContent='Hata: '+e.message;}
+};
+el('rblBtn').onclick=async()=>{
+  try{
+    const res=await api('/ui/api/rbl?ip='+encodeURIComponent(el('rblInput').value.trim()));
+    el('hostOut').textContent=JSON.stringify(res.data,null,2);
+  }catch(e){el('hostOut').textContent='Hata: '+e.message;}
 };
 refresh();
 setInterval(refresh,5000);

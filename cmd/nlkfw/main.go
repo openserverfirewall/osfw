@@ -42,7 +42,7 @@ import (
 	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
-const Version = "0.6.0"
+const Version = "0.7.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -490,6 +490,17 @@ func cmdDaemon(args []string) error {
 				}
 			}()
 		}
+	} else if eff.Policy.IPC.Enabled && runtime.GOOS == "windows" {
+		pipeName := eff.Policy.IPC.PipePath
+		if pipeName == "" {
+			pipeName = ipc.AdminPipeName
+		}
+		srv := ipc.NewServer("", d, nil, nil)
+		go func() {
+			if err := srv.ListenAndServePipe(ctx, pipeName); err != nil {
+				fmt.Fprintf(os.Stderr, "windows pipe ipc error: %v\n", err)
+			}
+		}()
 	}
 	watchReloadSignal(func() {
 		next, rerr := policy.Load(*cfgPath)
