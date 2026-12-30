@@ -51,6 +51,7 @@
   --code-fg:#ebe8e1;
 }
 *{box-sizing:border-box}
+.theme-switching *,.theme-switching *::before,.theme-switching *::after{transition:none!important}
 html{scroll-behavior:smooth;overflow-x:clip}
 body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.58;-webkit-font-smoothing:antialiased;overflow-x:clip}
 a{color:inherit}
@@ -352,9 +353,12 @@ footer.colophon{background:var(--paper);border-top:1px solid var(--rule);padding
   var root = document.documentElement;
 
   function applyTheme(t) {
+    root.classList.add('theme-switching');
     theme = t;
     root.dataset.theme = t;
     localStorage.setItem('osfw_site_theme', t);
+    void root.offsetHeight;
+    setTimeout(function () { root.classList.remove('theme-switching'); }, 20);
   }
 
   function applyLang(l) {
