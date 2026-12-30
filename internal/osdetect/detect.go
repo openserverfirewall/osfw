@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -214,17 +215,18 @@ func DetectHost(p FSProbe) HostReport {
 	}
 
 	// Detect existing firewalls & container stacks.
-	for _, fw := range []string{"ufw", "firewalld"} {
-		if p.ServiceActive(fw) {
-			rep.DetectedFirewalls = append(rep.DetectedFirewalls, fw)
-		}
+	if isUFWEnabled(p) {
+		rep.DetectedFirewalls = append(rep.DetectedFirewalls, "ufw")
+	}
+	if p.ServiceActive("firewalld") {
+		rep.DetectedFirewalls = append(rep.DetectedFirewalls, "firewalld")
 	}
 	if p.Exists("/etc/csf/csf.conf") || p.HasBinary("csf") {
 		rep.DetectedFirewalls = append(rep.DetectedFirewalls, "csf")
 	}
 	for _, ifc := range p.Interfaces() {
 		l := strings.ToLower(ifc)
-		if l == "docker0" || strings.HasPrefix(l, "br-") {
+		if l == "docker0" || reDockerBridge.MatchString(l) {
 			rep.HasDocker = true
 		}
 		if l == "cni0" || strings.HasPrefix(l, "flannel.") || strings.HasPrefix(l, "cali") || strings.HasPrefix(l, "cilium_") || l == "kube-ipvs0" {
@@ -278,6 +280,23 @@ func DetectHost(p FSProbe) HostReport {
 
 	rep.Sources = discoverLinuxApps(p)
 	return rep
+}
+
+var reDockerBridge = regexp.MustCompile(`^br-[0-9a-f]{12}$`)
+
+func isUFWEnabled(p FSProbe) bool {
+	if !p.ServiceActive("ufw") {
+		return false
+	}
+	if raw, ok := p.ReadFile("/etc/ufw/ufw.conf"); ok {
+		for _, ln := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+			t := strings.ToUpper(strings.TrimSpace(ln))
+			if t == "ENABLED=NO" {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func contains(list []string, target string) bool {

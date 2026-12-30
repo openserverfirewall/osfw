@@ -29,7 +29,7 @@ import (
 	"github.com/nlksoft/nlkfw/internal/whitelist"
 )
 
-const Version = "0.3.0-m3"
+const Version = "0.1.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -57,6 +57,8 @@ func main() {
 		err = cmdCSF(os.Args[2:])
 	case "discover":
 		err = cmdDiscover(os.Args[2:])
+	case "recover":
+		err = cmdRecover(os.Args[2:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -67,7 +69,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|config|import|audit|update|daemon|confirm|csf> [args]")
+	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|config|import|audit|update|daemon|confirm|recover|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -374,6 +376,18 @@ func cmdDaemon(args []string) error {
 			}()
 		}
 	}
+	watchReloadSignal(func() {
+		next, rerr := policy.Load(*cfgPath)
+		if rerr != nil {
+			fmt.Fprintf(os.Stderr, "SIGHUP reload rejected: %v\n", rerr)
+			return
+		}
+		if rerr := d.Reload(next); rerr != nil {
+			fmt.Fprintf(os.Stderr, "SIGHUP reload apply failed: %v\n", rerr)
+			return
+		}
+		fmt.Println("config reloaded via SIGHUP")
+	})
 	fmt.Printf("nlkfw %s started (mode=%s, dry_run=%v)\n", Version, eff.Policy.Mode, eff.Policy.DryRun)
 	<-ctx.Done()
 	return nil
@@ -472,5 +486,24 @@ func cmdDiscover(args []string) error {
 	for _, w := range rep.Warnings {
 		fmt.Printf("  [warning] %s\n", w)
 	}
+	return nil
+}
+
+func cmdRecover(args []string) error {
+	fs := flag.NewFlagSet("recover", flag.ContinueOnError)
+	flushOwn := fs.Bool("flush-own", false, "print exact scoped cleanup command for nlkfw-owned rules only (never flushes OS rules)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if !*flushOwn {
+		return fmt.Errorf("specify --flush-own to inspect/run scoped recovery")
+	}
+	if runtime.GOOS == "windows" {
+		fmt.Println("Windows recovery: remove rules matching prefix 'nlkfw-block-*' via PowerShell:")
+		fmt.Println("  Get-NetFirewallRule -DisplayName 'nlkfw-block-*' | Remove-NetFirewallRule")
+		return nil
+	}
+	fmt.Println("Linux recovery (scoped — never touches DOCKER-USER, K8s CNI, firewalld, or ufw):")
+	fmt.Println("  nft delete table inet nlkfw")
 	return nil
 }

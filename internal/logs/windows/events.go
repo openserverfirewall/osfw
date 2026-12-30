@@ -127,6 +127,95 @@ func ParseEventXML(xmlData []byte, now time.Time) (protocol.SecurityEvent, bool)
 	}
 }
 
+// ParseIISHeader maps IIS W3C `#Fields:` header column names to 0-based indices.
+func ParseIISHeader(line string) map[string]int {
+	line = strings.TrimSpace(line)
+	if !strings.HasPrefix(line, "#Fields:") {
+		return nil
+	}
+	cols := strings.Fields(strings.TrimPrefix(line, "#Fields:"))
+	if len(cols) == 0 {
+		return nil
+	}
+	out := make(map[string]int, len(cols))
+	for i, c := range cols {
+		out[strings.ToLower(c)] = i
+	}
+	return out
+}
+
+func isTrustedProxy(addr netip.Addr, trusted []netip.Prefix) bool {
+	u := addr.Unmap()
+	for _, p := range trusted {
+		if p.Contains(u) {
+			return true
+		}
+	}
+	return false
+}
+
+func extractXFF(peer netip.Addr, xff string, trusted []netip.Prefix) netip.Addr {
+	if xff == "" || xff == "-" || !isTrustedProxy(peer, trusted) {
+		return peer
+	}
+	parts := strings.Split(xff, ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		a, ok := parseClientIP(parts[i])
+		if !ok {
+			continue
+		}
+		if !isTrustedProxy(a, trusted) {
+			return a
+		}
+	}
+	return peer
+}
+
+// ParseIISLineWithFields parses an IIS W3C line using dynamic `#Fields:` column indices
+// and honors trustedProxies when `X-Forwarded-For` is present.
+func ParseIISLineWithFields(line string, fields map[string]int, trustedProxies []netip.Prefix, now time.Time) (protocol.SecurityEvent, bool) {
+	line = strings.TrimSpace(line)
+	if line == "" || strings.HasPrefix(line, "#") || len(fields) == 0 {
+		return protocol.SecurityEvent{}, false
+	}
+	parts := strings.Fields(line)
+	ipIdx, okIP := fields["c-ip"]
+	stIdx, okSt := fields["sc-status"]
+	if !okIP || !okSt || ipIdx >= len(parts) || stIdx >= len(parts) {
+		return protocol.SecurityEvent{}, false
+	}
+	peer, ok := parseClientIP(parts[ipIdx])
+	if !ok {
+		return protocol.SecurityEvent{}, false
+	}
+	realIP := peer
+	if xIdx, okX := fields["x-forwarded-for"]; okX && xIdx < len(parts) {
+		realIP = extractXFF(peer, parts[xIdx], trustedProxies)
+	}
+	status, err := strconv.Atoi(parts[stIdx])
+	if err != nil {
+		return protocol.SecurityEvent{}, false
+	}
+	switch status {
+	case 401, 403, 429:
+		uri := ""
+		if uIdx, okU := fields["cs-uri-stem"]; okU && uIdx < len(parts) {
+			uri = parts[uIdx]
+		}
+		return protocol.SecurityEvent{
+			SourceIP:  realIP,
+			Service:   "httpd",
+			EventType: "iis_probe",
+			Severity:  15,
+			RawLine:   line,
+			Timestamp: now,
+			Fields:    map[string]string{"uri": uri, "status": strconv.Itoa(status)},
+		}, true
+	default:
+		return protocol.SecurityEvent{}, false
+	}
+}
+
 // ParseIISLine parses standard IIS W3C log lines (default 15-field layout),
 // emitting events only for abusive HTTP status codes (401, 403, 429).
 func ParseIISLine(line string, _ []netip.Prefix, now time.Time) (protocol.SecurityEvent, bool) {
