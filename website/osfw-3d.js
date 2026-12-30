@@ -59,7 +59,7 @@ export function mountOSFWVault() {
     const w = stage.clientWidth || 960;
     const h = stage.clientHeight || 460;
     const aspect = w / Math.max(1, h);
-    const scale = aspect < 0.95 ? 1.55 : (aspect < 1.25 ? 1.25 : 1.0);
+    const scale = aspect < 1.15 ? 1.82 : (aspect < 1.45 ? 1.28 : 1.0);
     let base;
     if (camPreset === 'top') base = new THREE.Vector3(0.1, 10.6, 4.2);
     else if (camPreset === 'close') base = new THREE.Vector3(4.1, 2.7, 4.5);
