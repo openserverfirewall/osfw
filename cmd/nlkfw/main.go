@@ -16,11 +16,14 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/snowsoft/trustwall/internal/advisory"
 	"github.com/snowsoft/trustwall/internal/audit"
 	"github.com/snowsoft/trustwall/internal/core"
+	"github.com/snowsoft/trustwall/internal/docker"
 	"github.com/snowsoft/trustwall/internal/firewall"
 	linuxfw "github.com/snowsoft/trustwall/internal/firewall/linux"
 	winfw "github.com/snowsoft/trustwall/internal/firewall/windows"
+	"github.com/snowsoft/trustwall/internal/inventory"
 	"github.com/snowsoft/trustwall/internal/ipc"
 	"github.com/snowsoft/trustwall/internal/osdetect"
 	"github.com/snowsoft/trustwall/internal/policy"
@@ -29,7 +32,7 @@ import (
 	"github.com/snowsoft/trustwall/internal/whitelist"
 )
 
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -59,6 +62,8 @@ func main() {
 		err = cmdDiscover(os.Args[2:])
 	case "recover":
 		err = cmdRecover(os.Args[2:])
+	case "inventory":
+		err = cmdInventory(os.Args[2:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -69,7 +74,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|config|import|audit|update|daemon|confirm|recover|csf> [args]")
+	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|inventory|config|import|audit|update|daemon|confirm|recover|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -343,6 +348,12 @@ func cmdDaemon(args []string) error {
 	if err != nil {
 		return err
 	}
+	dInfo := docker.Detect(nil)
+	if dInfo.Detected {
+		d.ProtectDocker(dInfo)
+		fmt.Fprintf(os.Stderr, "[info] Docker detected; preserving bridges=%v subnets=%v\n", dInfo.Bridges, dInfo.Subnets)
+	}
+	d.SetInventory(inventory.Scan(nil))
 	for _, w := range host.Warnings {
 		fmt.Fprintf(os.Stderr, "[warning] %s\n", w)
 	}
@@ -479,6 +490,9 @@ func cmdDiscover(args []string) error {
 	fmt.Printf("OS: %s (%s, %s, kernel %d.%d, init=%s)\n", rep.OS.PrettyName, rep.OS.Family, rep.OS.Arch, rep.OS.KernelMajor, rep.OS.KernelMinor, rep.OS.InitSystem)
 	fmt.Printf("Recommended mode: %s\n", rep.RecommendedMode)
 	fmt.Printf("Detected firewalls: %v | docker=%v | k8s=%v\n", rep.DetectedFirewalls, rep.HasDocker, rep.HasK8s)
+	if dInfo := docker.Detect(nil); dInfo.Detected {
+		fmt.Printf("Docker bridges: %v | preserved subnets: %v\n", dInfo.Bridges, dInfo.Subnets)
+	}
 	fmt.Printf("Discovered log sources: %d\n", len(rep.Sources))
 	for _, s := range rep.Sources {
 		fmt.Printf("  - %-14s %-12s %s\n", s.App, s.Service, s.LogPath)
@@ -505,5 +519,27 @@ func cmdRecover(args []string) error {
 	}
 	fmt.Println("Linux recovery (scoped — never touches DOCKER-USER, K8s CNI, firewalld, or ufw):")
 	fmt.Println("  nft delete table inet nlkfw")
+	return nil
+}
+
+func cmdInventory(args []string) error {
+	fs := flag.NewFlagSet("inventory", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "output JSON report")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	items := inventory.Scan(nil)
+	adv := advisory.NewEngine()
+	findings := adv.EvaluateInventory(items)
+	if *asJSON {
+		return printOut(map[string]any{"components": items, "findings": findings}, true)
+	}
+	fmt.Printf("Discovered components: %d | advisories: %d\n", len(items), len(findings))
+	for _, c := range items {
+		fmt.Printf("  - %-12s %-10s %s\n", c.Name, c.Version.String(), c.Binary)
+	}
+	for _, f := range findings {
+		fmt.Printf("  [%s] %s %s (%s): %s\n", f.Severity, f.Component, f.Version, f.ID, f.Summary)
+	}
 	return nil
 }

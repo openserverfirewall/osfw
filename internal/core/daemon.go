@@ -9,11 +9,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/snowsoft/trustwall/internal/advisory"
 	"github.com/snowsoft/trustwall/internal/audit"
 	"github.com/snowsoft/trustwall/internal/correlate"
 	"github.com/snowsoft/trustwall/internal/detect"
+	"github.com/snowsoft/trustwall/internal/docker"
 	"github.com/snowsoft/trustwall/internal/event"
 	"github.com/snowsoft/trustwall/internal/firewall"
+	"github.com/snowsoft/trustwall/internal/inventory"
 	"github.com/snowsoft/trustwall/internal/ipc"
 	linuxlogs "github.com/snowsoft/trustwall/internal/logs/linux"
 	"github.com/snowsoft/trustwall/internal/policy"
@@ -38,9 +41,13 @@ type Daemon struct {
 	ring       *event.RingBuffer
 	detector   *detect.Engine
 	buckets    *detect.LeakyBucketEngine
+	advisories *advisory.Engine
 	correlator *correlate.Engine
 	parser     *linuxlogs.Parser
 	sources    []attachedSource
+	dockerInfo docker.Info
+	invItems   []inventory.Component
+	invFind    []advisory.Finding
 	store      *store.Store
 	auditLog   *audit.Log
 
@@ -84,8 +91,9 @@ func NewDaemon(eff *policy.EffectivePolicy, drv firewall.Driver, st *store.Store
 		rawDrv:   drv,
 		safeDrv:  safeDrv,
 		queue:    queue,
-		ring:     event.NewRingBuffer(32768),
-		detector: detect.NewEngine(detect.Config{}),
+		ring:       event.NewRingBuffer(32768),
+		detector:   detect.NewEngine(detect.Config{}),
+		advisories: advisory.NewEngine(),
 		correlator: correlate.New(correlate.Config{
 			HalfLife:         30 * time.Minute,
 			TempBanThreshold: 70,
@@ -334,6 +342,9 @@ func (d *Daemon) Handle(ctx context.Context, req ipc.Request) ipc.Response {
 			"top_threats":  d.correlator.ExportTop(time.Now().UTC(), 10),
 			"rejected":     d.safeDrv.RejectedCount(),
 			"pending":      d.store.Get().PendingConfirm,
+			"docker":       d.dockerInfo,
+			"inventory":    d.invItems,
+			"advisories":   d.invFind,
 		}}
 	default:
 		return ipc.Response{OK: false, Error: fmt.Sprintf("unknown op %q", req.Op)}
