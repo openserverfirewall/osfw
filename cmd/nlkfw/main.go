@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -29,7 +30,9 @@ import (
 	winfw "github.com/snowsoft/trustwall/internal/firewall/windows"
 	"github.com/snowsoft/trustwall/internal/inventory"
 	"github.com/snowsoft/trustwall/internal/ipc"
+	"github.com/snowsoft/trustwall/internal/jails"
 	"github.com/snowsoft/trustwall/internal/malware"
+	"github.com/snowsoft/trustwall/internal/modsec"
 	"github.com/snowsoft/trustwall/internal/osdetect"
 	"github.com/snowsoft/trustwall/internal/policy"
 	"github.com/snowsoft/trustwall/internal/reputation"
@@ -42,7 +45,7 @@ import (
 	"github.com/snowsoft/trustwall/pkg/protocol"
 )
 
-const Version = "0.8.0"
+const Version = "0.9.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -82,6 +85,10 @@ func main() {
 		err = cmdMalware(os.Args[2:])
 	case "rbl":
 		err = cmdRBL(os.Args[2:])
+	case "jails":
+		err = cmdJails(os.Args[2:])
+	case "modsec":
+		err = cmdModSec(os.Args[2:])
 	case "status":
 		err = cmdStatus(os.Args[2:])
 	case "top":
@@ -108,7 +115,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|inventory|advisory|waap|malware|rbl|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
+	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|discover|inventory|advisory|waap|malware|rbl|jails|modsec|audit|top|ui|status|ban|unban|explain-ip|replay|render-nft|config|import|update|daemon|confirm|recover|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -180,8 +187,41 @@ func cmdConfig(args []string) error {
 }
 
 func cmdImport(args []string) error {
-	if len(args) < 1 || args[0] != "csf" {
-		return fmt.Errorf("usage: nlkfw import csf --dir /etc/csf [--out nlkfw.yaml] [--json]")
+	if len(args) < 1 {
+		return fmt.Errorf("usage: nlkfw import <csf|fail2ban> --dir <path> [--out file.yaml] [--json]")
+	}
+	if args[0] == "fail2ban" {
+		fs := flag.NewFlagSet("import fail2ban", flag.ContinueOnError)
+		dir := fs.String("dir", "/etc/fail2ban", "Fail2Ban configuration directory")
+		out := fs.String("out", "", "optional output YAML path")
+		asJSON := fs.Bool("json", false, "output JSON report")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		rep, err := jails.ImportFail2BanDir(*dir)
+		if err != nil {
+			return err
+		}
+		if *out != "" {
+			raw, err := yaml.Marshal(rep.Jails)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(*out, raw, 0o600); err != nil {
+				return err
+			}
+		}
+		if *asJSON {
+			return printOut(rep, true)
+		}
+		fmt.Printf("Imported Fail2Ban from %s (jails=%d, manual_review=%d)\n", *dir, len(rep.Jails), len(rep.ManualReview))
+		for _, m := range rep.ManualReview {
+			fmt.Printf("  [review] %s\n", m)
+		}
+		return nil
+	}
+	if args[0] != "csf" {
+		return fmt.Errorf("usage: nlkfw import <csf|fail2ban> --dir <path> [--out file.yaml] [--json]")
 	}
 	fs := flag.NewFlagSet("import csf", flag.ContinueOnError)
 	dir := fs.String("dir", "/etc/csf", "CSF configuration directory")
@@ -1152,4 +1192,88 @@ func cmdRBL(args []string) error {
 		fmt.Printf("  - %-26s %s\n", z.Zone, st)
 	}
 	return nil
+}
+
+func cmdJails(args []string) error {
+	if len(args) < 1 || args[0] != "list" {
+		return fmt.Errorf("usage: nlkfw jails list [--json]")
+	}
+	fs := flag.NewFlagSet("jails list", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "output JSON")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	defs := jails.DefaultJails()
+	if *asJSON {
+		return printOut(defs, true)
+	}
+	fmt.Printf("Built-in Fail2Ban-style jails: %d\n", len(defs))
+	for _, j := range defs {
+		fmt.Printf("  - %-16s retry=%-2d find=%-4s ban=%-4s inc=%v max=%s\n",
+			j.Name, j.MaxRetry, j.FindTime, j.BanTime, j.BanTimeIncrement, j.MaxBanTime)
+	}
+	return nil
+}
+
+func cmdModSec(args []string) error {
+	if len(args) < 1 {
+		return fmt.Errorf("usage: nlkfw modsec <status|tune> [args]")
+	}
+	switch args[0] {
+	case "status":
+		fs := flag.NewFlagSet("modsec status", flag.ContinueOnError)
+		asJSON := fs.Bool("json", false, "output JSON")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		st := modsec.DetectStatus()
+		if *asJSON {
+			return printOut(st, true)
+		}
+		fmt.Printf("ModSecurity: installed=%v rule_engine=%s crs=%v config=%s\n",
+			st.Installed, st.RuleEngine, st.CRSDetected, st.ConfigPath)
+		return nil
+	case "tune":
+		fs := flag.NewFlagSet("modsec tune", flag.ContinueOnError)
+		logPath := fs.String("log", "", "ModSecurity error or JSON audit log path")
+		minIPs := fs.Int("min-ips", 5, "minimum unique IPs triggering a rule to suggest exclusion review")
+		asJSON := fs.Bool("json", false, "output JSON")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if *logPath == "" {
+			return fmt.Errorf("--log is required")
+		}
+		f, err := os.Open(*logPath)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		var events []modsec.AuditEvent
+		now := time.Now().UTC()
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 64*1024), 1024*1024)
+		for sc.Scan() {
+			ln := sc.Text()
+			if ev, ok := modsec.ParseJSONAuditLine(ln, now); ok {
+				events = append(events, ev)
+			} else if ev, ok := modsec.ParseErrorLine(ln, now); ok {
+				events = append(events, ev)
+			}
+		}
+		if err := sc.Err(); err != nil {
+			return err
+		}
+		sugs := modsec.SuggestExclusions(events, *minIPs)
+		if *asJSON {
+			return printOut(sugs, true)
+		}
+		fmt.Printf("ModSecurity CRS Tuning: parsed=%d suggestions=%d\n", len(events), len(sugs))
+		for _, sg := range sugs {
+			fmt.Printf("  [%s] rule=%s hits=%d unique_ips=%d -> %s\n", sg.Category, sg.RuleID, sg.Hits, sg.UniqueIPs, sg.Snippet)
+		}
+		return nil
+	default:
+		return fmt.Errorf("usage: nlkfw modsec <status|tune> [args]")
+	}
 }

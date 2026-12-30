@@ -197,6 +197,38 @@ func (p *Parser) ParseLine(serviceHint, line string, now time.Time) (protocol.Se
 			}
 		}
 	case "modsecurity", "waf":
+		trim := strings.TrimSpace(line)
+		if strings.HasPrefix(trim, "{") {
+			var rec struct {
+				Transaction struct {
+					ClientIP string `json:"client_ip"`
+					Response struct {
+						HTTPCode int `json:"http_code"`
+					} `json:"response"`
+					Messages []struct {
+						Details struct {
+							RuleID string `json:"ruleId"`
+						} `json:"details"`
+					} `json:"messages"`
+				} `json:"transaction"`
+			}
+			if err := json.Unmarshal([]byte(trim), &rec); err == nil && len(rec.Transaction.Messages) > 0 {
+				if rec.Transaction.Response.HTTPCode == 403 || rec.Transaction.Response.HTTPCode == 406 {
+					if ip, ok := parseAddr(rec.Transaction.ClientIP); ok {
+						return protocol.SecurityEvent{
+							SourceIP:  ip,
+							Service:   "modsecurity",
+							EventType: "waf_block",
+							Severity:  30,
+							RawLine:   line,
+							Timestamp: now,
+							Fields:    map[string]string{"rule_id": rec.Transaction.Messages[0].Details.RuleID},
+						}, true
+					}
+				}
+			}
+			return protocol.SecurityEvent{}, false
+		}
 		if !strings.Contains(strings.ToLower(line), "modsecurity:") {
 			return protocol.SecurityEvent{}, false
 		}
