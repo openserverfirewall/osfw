@@ -201,34 +201,28 @@ header.nav{position:sticky;top:0;z-index:40;background:var(--nav-bg);backdrop-fi
 
 /* Full-Bleed Widescreen 3D Showcase Slider (QorKV-style stage) */
 .fortress-band{padding:0;border-bottom:1px solid var(--border);background:var(--bg);position:relative}
-.fortress-shell{position:relative;width:100%;border:none;border-radius:0;overflow:hidden;background:#edf2fa;box-shadow:none}
-[data-theme="dark"] .fortress-shell{background:#050a14}
-.fortress-top{position:absolute;top:18px;left:24px;right:24px;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border:1px solid rgba(255,255,255,.55);border-radius:12px;background:rgba(255,255,255,.72);backdrop-filter:blur(12px);flex-wrap:wrap;box-shadow:0 8px 24px -16px rgba(15,23,42,.22)}
-[data-theme="dark"] .fortress-top{background:rgba(11,18,33,.66);border-color:rgba(148,163,184,.2);box-shadow:0 8px 24px -16px rgba(0,0,0,.6)}
-.fortress-title{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--ink-strong)}
-.fortress-dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(4,120,87,.2)}
+.fortress-shell{position:relative;width:100%;border:none;border-radius:0;overflow:hidden;background:#040811;box-shadow:none}
+.fortress-top{position:absolute;top:18px;left:24px;right:24px;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border:1px solid rgba(148,163,184,.22);border-radius:12px;background:rgba(7,12,24,.68);backdrop-filter:blur(12px);flex-wrap:wrap;box-shadow:0 8px 24px -16px rgba(0,0,0,.6)}
+.fortress-title{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:11.5px;font-weight:700;color:#f1f5f9}
+.fortress-dot{width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 0 3px rgba(16,185,129,.22)}
 .fortress-modes{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.f-btn{font-family:var(--mono);font-size:11px;font-weight:600;padding:5px 11px;border-radius:7px;border:1px solid var(--border-strong);background:rgba(255,255,255,.8);color:var(--muted);cursor:pointer;transition:all .15s}
-[data-theme="dark"] .f-btn{background:rgba(15,23,42,.72);border-color:rgba(148,163,184,.25);color:#cbd5e1}
-.f-btn:hover{border-color:var(--accent);color:var(--ink-strong)}
-.f-btn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.f-btn{font-family:var(--mono);font-size:11px;font-weight:600;padding:5px 11px;border-radius:7px;border:1px solid rgba(148,163,184,.28);background:rgba(15,23,42,.72);color:#cbd5e1;cursor:pointer;transition:all .15s}
+.f-btn:hover{border-color:#38bdf8;color:#fff}
+.f-btn.active{background:#0b57d0;border-color:#3b82f6;color:#fff}
 .fortress-stage{position:relative;width:100%;height:580px;cursor:grab;touch-action:none;user-select:none}
 .fortress-stage:active{cursor:grabbing}
 .fortress-stage canvas{display:block;width:100%;height:100%}
-.fortress-caption{position:absolute;left:24px;bottom:62px;max-width:410px;z-index:8;pointer-events:none;padding:14px 16px;border-radius:12px;background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.65);backdrop-filter:blur(10px)}
-[data-theme="dark"] .fortress-caption{background:rgba(8,14,28,.66);border-color:rgba(148,163,184,.18)}
-.fortress-caption .cap-eye{font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:4px}
-.fortress-caption h2{margin:0 0 4px;font-family:var(--display);font-size:1.35rem;font-weight:700;letter-spacing:-.025em;color:var(--ink-strong)}
-.fortress-caption p{margin:0;font-size:12.8px;color:var(--muted);line-height:1.48}
+.fortress-caption{position:absolute;left:24px;bottom:62px;max-width:410px;z-index:8;pointer-events:none;padding:14px 16px;border-radius:12px;background:rgba(6,11,22,.68);border:1px solid rgba(148,163,184,.2);backdrop-filter:blur(10px)}
+.fortress-caption .cap-eye{font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#60a5fa;margin-bottom:4px}
+.fortress-caption h2{margin:0 0 4px;font-family:var(--display);font-size:1.35rem;font-weight:700;letter-spacing:-.025em;color:#f8fafc}
+.fortress-caption p{margin:0;font-size:12.8px;color:#cbd5e1;line-height:1.48}
 .fortress-hud{position:absolute;left:24px;right:24px;bottom:16px;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:10px;pointer-events:none;flex-wrap:wrap}
 .hud-pills{display:flex;gap:8px;flex-wrap:wrap}
-.hud-pill{font-family:var(--mono);font-size:11px;font-weight:600;padding:5px 10px;border-radius:7px;background:rgba(255,255,255,.82);border:1px solid var(--border);color:var(--ink-strong);backdrop-filter:blur(8px)}
-[data-theme="dark"] .hud-pill{background:rgba(11,18,33,.78);border-color:rgba(148,163,184,.22);color:#e2e8f0}
-.hud-pill .k{color:var(--dim);margin-right:5px}
-.hud-pill .ok-v{color:var(--ok)}
-.hud-pill .bad-v{color:var(--bad)}
-.hud-hint{font-family:var(--mono);font-size:10.5px;color:var(--dim);background:rgba(255,255,255,.78);border:1px solid var(--border);padding:4px 9px;border-radius:6px;backdrop-filter:blur(6px)}
-[data-theme="dark"] .hud-hint{background:rgba(11,18,33,.72);border-color:rgba(148,163,184,.2);color:#94a3b8}
+.hud-pill{font-family:var(--mono);font-size:11px;font-weight:600;padding:5px 10px;border-radius:7px;background:rgba(7,12,24,.78);border:1px solid rgba(148,163,184,.24);color:#f1f5f9;backdrop-filter:blur(8px)}
+.hud-pill .k{color:#94a3b8;margin-right:5px}
+.hud-pill .ok-v{color:#34d399}
+.hud-pill .bad-v{color:#fb7185}
+.hud-hint{font-family:var(--mono);font-size:10.5px;color:#cbd5e1;background:rgba(7,12,24,.72);border:1px solid rgba(148,163,184,.22);padding:4px 9px;border-radius:6px;backdrop-filter:blur(6px)}
 @media(max-width:780px){.fortress-stage{height:410px}.fortress-top{top:10px;left:10px;right:10px;padding:8px 10px}.fortress-caption{display:none}.fortress-hud{left:10px;right:10px;bottom:10px}.hud-hint{display:none}}
 
 /* Unified Console Line-Art Band (Duotone Midnight Ink + Cobalt) */

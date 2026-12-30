@@ -1,15 +1,14 @@
-// Open Server Firewall (OSFW) — Cinema-Grade 14-Step PBR WebGL Sovereign Vault
-// Pipeline (matching QorKV cinema PBR stack, original cyber-defense design):
-//   1. PMREMGenerator + RoomEnvironment IBL reflections
-//   2. Procedural Sobel RGB Tangent-Space NormalMaps (slate tiles + brushed titanium)
-//   3. Real Planar Floor Reflection (THREE.Reflector) under translucent glossy floor
-//   4. GPU InstancedMesh (120 distant data-center monoliths in 1 draw call)
-//   5. Volumetric overhead spotlight cones (custom additive GLSL)
-//   6. Custom GLSL Fresnel + scan-wave + exact 3D hit-impact Shield Shader
-//   7. 6 sculpted enterprise server racks with glass doors & procedural LED faces
-//   8. Optical fiber TubeGeometry conduits with glowing animated data pulses
-//   9. 320-particle spark burst deflection pool + 3D shockwave rings
-//  10. EffectComposer + UnrealBloomPass + OutputPass post-processing
+// Open Server Firewall (OSFW) — Hyper-Real Tier-4 Data Center Defense Hall
+// Cinema-grade Three.js WebGL PBR showcase:
+//   - Always-dark high-contrast obsidian studio so reflections, bloom, Fresnel & LEDs POP
+//   - Real Planar Floor Mirror Reflection (THREE.Reflector) under glossy Sobel-normal slate floor
+//   - Overhead architectural linear light strips reflecting crisply onto wet obsidian tiles
+//   - 2 full receding aisles + circular ring of multi-part Server Racks (fronts ALWAYS face viewer!)
+//     with procedural blade bays, glowing telemetry LEDs, tinted glass doors & spinning fans
+//   - Sculpted Titanium Firewall Arch / Vertical Optical Inspection Gate with pulsing scanner plane
+//   - Glowing fiber-optic conduit bundles along the floor with animated light-pulse data beads
+//   - Curved ballistic attack beams intercepted by a GLSL Fresnel Energy Barrier + 320 spark bursts
+//   - PMREMGenerator + RoomEnvironment IBL + EffectComposer + UnrealBloomPass + OutputPass
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -21,226 +20,173 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 let activeCleanup = null;
 
-function isDarkTheme() {
-  return document.documentElement.dataset.theme === 'dark';
-}
-
-// --- Real Sobel RGB Tangent-Space NormalMap Generator ---
-function heightCanvasToNormalTexture(heightCanvas, strength) {
-  const w = heightCanvas.width;
-  const h = heightCanvas.height;
-  const sctx = heightCanvas.getContext('2d');
-  const src = sctx.getImageData(0, 0, w, h).data;
-
-  const outCanvas = document.createElement('canvas');
-  outCanvas.width = w; outCanvas.height = h;
-  const octx = outCanvas.getContext('2d');
+function heightToNormal(heightCanvas, strength) {
+  const w = heightCanvas.width, h = heightCanvas.height;
+  const src = heightCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const out = document.createElement('canvas');
+  out.width = w; out.height = h;
+  const octx = out.getContext('2d');
   const dst = octx.createImageData(w, h);
   const d = dst.data;
-
-  const sample = (x, y) => {
-    const wx = (x + w) % w;
-    const wy = (y + h) % h;
-    return src[(wy * w + wx) * 4] / 255;
-  };
-
+  const px = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const tl = sample(x - 1, y - 1), tc = sample(x, y - 1), tr = sample(x + 1, y - 1);
-      const ml = sample(x - 1, y), mr = sample(x + 1, y);
-      const bl = sample(x - 1, y + 1), bc = sample(x, y + 1), br = sample(x + 1, y + 1);
-      const dx = (tr + 2 * mr + br) - (tl + 2 * ml + bl);
-      const dy = (bl + 2 * bc + br) - (tl + 2 * tc + tr);
-      let nx = -dx * strength;
-      let ny = -dy * strength;
-      let nz = 1.0;
+      const dx = (px(x + 1, y - 1) + 2 * px(x + 1, y) + px(x + 1, y + 1)) - (px(x - 1, y - 1) + 2 * px(x - 1, y) + px(x - 1, y + 1));
+      const dy = (px(x - 1, y + 1) + 2 * px(x, y + 1) + px(x + 1, y + 1)) - (px(x - 1, y - 1) + 2 * px(x, y - 1) + px(x + 1, y - 1));
+      let nx = -dx * strength, ny = -dy * strength, nz = 1.0;
       const len = Math.hypot(nx, ny, nz) || 1;
       nx /= len; ny /= len; nz /= len;
-      const idx = (y * w + x) * 4;
-      d[idx] = Math.floor((nx * 0.5 + 0.5) * 255);
-      d[idx + 1] = Math.floor((ny * 0.5 + 0.5) * 255);
-      d[idx + 2] = Math.floor((nz * 0.5 + 0.5) * 255);
-      d[idx + 3] = 255;
+      const i = (y * w + x) * 4;
+      d[i] = Math.floor((nx * 0.5 + 0.5) * 255);
+      d[i + 1] = Math.floor((ny * 0.5 + 0.5) * 255);
+      d[i + 2] = Math.floor((nz * 0.5 + 0.5) * 255);
+      d[i + 3] = 255;
     }
   }
   octx.putImageData(dst, 0, 0);
-  const tex = new THREE.CanvasTexture(outCanvas);
+  const tex = new THREE.CanvasTexture(out);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  // Data texture: leave linear NoColorSpace (do NOT set SRGBColorSpace)
   return tex;
 }
 
-function makeTileMaps() {
-  const hCanvas = document.createElement('canvas');
-  hCanvas.width = 512; hCanvas.height = 512;
-  const hctx = hCanvas.getContext('2d');
-  hctx.fillStyle = '#d8d8d8';
+function makeFloorMaps() {
+  const hc = document.createElement('canvas');
+  hc.width = 512; hc.height = 512;
+  const hctx = hc.getContext('2d');
+  hctx.fillStyle = '#dcdcdc';
   hctx.fillRect(0, 0, 512, 512);
-  // Subtle micro stone relief
-  for (let i = 0; i < 4500; i++) {
-    const v = 195 + Math.floor(Math.random() * 45);
+  for (let i = 0; i < 4000; i++) {
+    const v = 205 + Math.floor(Math.random() * 35);
     hctx.fillStyle = `rgb(${v},${v},${v})`;
-    hctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+    hctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
   }
-  // Concave architectural panel seams
-  hctx.fillStyle = '#404040';
+  // Raised-floor data center perforated tile seams
+  hctx.fillStyle = '#252525';
   for (let p = 0; p < 512; p += 128) {
-    hctx.fillRect(p, 0, 4, 512);
-    hctx.fillRect(0, p, 512, 4);
+    hctx.fillRect(p, 0, 3, 512);
+    hctx.fillRect(0, p, 512, 3);
   }
-  const normalMap = heightCanvasToNormalTexture(hCanvas, 2.2);
-  normalMap.repeat.set(10, 10);
+  const normalMap = heightToNormal(hc, 2.4);
+  normalMap.repeat.set(14, 14);
 
-  const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = 256; roughCanvas.height = 256;
-  const rctx = roughCanvas.getContext('2d');
-  rctx.fillStyle = '#4a4a4a';
+  const rc = document.createElement('canvas');
+  rc.width = 256; rc.height = 256;
+  const rctx = rc.getContext('2d');
+  rctx.fillStyle = '#383838';
   rctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1200; i++) {
-    const v = 35 + Math.floor(Math.random() * 70);
+  for (let i = 0; i < 900; i++) {
+    const v = 24 + Math.floor(Math.random() * 62);
     rctx.fillStyle = `rgb(${v},${v},${v})`;
-    rctx.fillRect(Math.random() * 256, Math.random() * 256, 8, 8);
+    rctx.fillRect(Math.random() * 256, Math.random() * 256, 10, 10);
   }
-  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  const roughnessMap = new THREE.CanvasTexture(rc);
   roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(10, 10);
+  roughnessMap.repeat.set(14, 14);
   return { normalMap, roughnessMap };
 }
 
-function makeBrushedMetalMaps(baseHex) {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 512;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 512, 512);
+function makeServerRackMaps(primaryHex, secondaryHex) {
+  const cm = document.createElement('canvas');
+  cm.width = 256; cm.height = 512;
+  const ctx = cm.getContext('2d');
+  const ce = document.createElement('canvas');
+  ce.width = 256; ce.height = 512;
+  const ectx = ce.getContext('2d');
 
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(0, 0, 256, 512);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, 256, 512);
+
+  // Outer anodized bezel frame
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, 246, 502);
+
+  // 10 crisp 1U/2U blade chassis slots
+  for (let u = 0; u < 10; u++) {
+    const y = 18 + u * 47.5;
+    ctx.fillStyle = u % 2 === 0 ? '#1e293b' : '#182234';
+    ctx.fillRect(16, y, 224, 41);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(16, y, 224, 41);
+
+    // Hex-vent mesh dots
+    ctx.fillStyle = '#090f1d';
+    for (let gx = 0; gx < 10; gx++) {
+      ctx.fillRect(26 + gx * 10, y + 9, 5, 23);
+    }
+
+    // Hot-swap NVMe bays
+    ctx.fillStyle = '#293548';
+    ctx.fillRect(136, y + 7, 56, 27);
+    ctx.fillStyle = '#090f1d';
+    ctx.fillRect(141, y + 11, 20, 19);
+    ctx.fillRect(166, y + 11, 20, 19);
+
+    // High-visibility glowing LED telemetry banks
+    const c1 = u === 2 || u === 6 ? secondaryHex : primaryHex;
+    ectx.fillStyle = c1; ectx.fillRect(202, y + 11, 24, 5);
+    ctx.fillStyle = c1; ctx.fillRect(202, y + 11, 24, 5);
+
+    const c2 = u % 3 === 0 ? '#38bdf8' : c1;
+    ectx.fillStyle = c2; ectx.fillRect(202, y + 21, 9, 5);
+    ctx.fillStyle = c2; ctx.fillRect(202, y + 21, 9, 5);
+    if (u % 2 === 0) {
+      ectx.fillStyle = '#fbbf24'; ectx.fillRect(216, y + 21, 8, 5);
+      ctx.fillStyle = '#fbbf24'; ctx.fillRect(216, y + 21, 8, 5);
+    }
+    if (u % 4 === 1) {
+      ectx.fillStyle = '#10b981'; ectx.fillRect(143, y + 13, 4, 15);
+      ctx.fillStyle = '#10b981'; ctx.fillRect(143, y + 13, 4, 15);
+    }
+  }
+
+  const map = new THREE.CanvasTexture(cm);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const emissiveMap = new THREE.CanvasTexture(ce);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  return { map, emissiveMap };
+}
+
+function makeBrushedMetal() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(0, 0, 256, 256);
   const h = document.createElement('canvas');
   h.width = 256; h.height = 256;
   const hctx = h.getContext('2d');
   hctx.fillStyle = '#808080';
   hctx.fillRect(0, 0, 256, 256);
-
-  for (let i = 0; i < 900; i++) {
-    const y = Math.random() * 512;
-    const lum = Math.random() > 0.5 ? 255 : 0;
-    ctx.fillStyle = `rgba(${lum},${lum},${lum},${Math.random() * 0.08})`;
-    ctx.fillRect(0, y, 512, 1 + Math.random() * 1.4);
-  }
   for (let y = 0; y < 256; y++) {
-    const v = 100 + Math.floor(Math.random() * 60);
-    hctx.fillStyle = `rgb(${v},${v},${v})`;
+    const a = Math.random() * 0.1;
+    ctx.fillStyle = `rgba(255,255,255,${a})`;
+    ctx.fillRect(0, y, 256, 1);
+    const hv = 95 + Math.floor(Math.random() * 70);
+    hctx.fillStyle = `rgb(${hv},${hv},${hv})`;
     hctx.fillRect(0, y, 256, 1);
   }
   const map = new THREE.CanvasTexture(c);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.colorSpace = THREE.SRGBColorSpace;
-  const normalMap = heightCanvasToNormalTexture(h, 1.3);
+  const normalMap = heightToNormal(h, 1.4);
   return { map, normalMap };
 }
 
-function makePlinthTexture(dark) {
-  const c = document.createElement('canvas');
-  c.width = 1024; c.height = 1024;
-  const ctx = c.getContext('2d');
-  const cx = 512, cy = 512;
-  const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, 512);
-  if (dark) {
-    grad.addColorStop(0, '#1e2c4a');
-    grad.addColorStop(0.65, '#111c33');
-    grad.addColorStop(1, '#0b1222');
-  } else {
-    grad.addColorStop(0, '#f3f7fd');
-    grad.addColorStop(0.65, '#dde6f4');
-    grad.addColorStop(1, '#c4d2e8');
-  }
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 1024, 1024);
-
-  for (let i = 0; i < 6000; i++) {
-    ctx.fillStyle = dark ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.03)';
-    ctx.fillRect(Math.random() * 1024, Math.random() * 1024, 2, 2);
-  }
-  ctx.strokeStyle = dark ? 'rgba(96,165,250,0.28)' : 'rgba(11,87,208,0.22)';
-  [160, 250, 340, 420, 488].forEach((r, idx) => {
-    ctx.lineWidth = idx === 4 ? 4 : 1.5;
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-  });
-  for (let a = 0; a < 72; a++) {
-    const ang = (a / 72) * Math.PI * 2;
-    const r0 = a % 6 === 0 ? 450 : 472;
-    ctx.lineWidth = a % 6 === 0 ? 2.5 : 1;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
-    ctx.lineTo(cx + Math.cos(ang) * 488, cy + Math.sin(ang) * 488);
-    ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeRackFaceTextures(accentHex) {
-  const cMap = document.createElement('canvas');
-  cMap.width = 256; cMap.height = 512;
-  const ctx = cMap.getContext('2d');
-  const cEm = document.createElement('canvas');
-  cEm.width = 256; cEm.height = 512;
-  const ectx = cEm.getContext('2d');
-
-  ctx.fillStyle = '#1f2b3f';
-  ctx.fillRect(0, 0, 256, 512);
-  ectx.fillStyle = '#000000';
-  ectx.fillRect(0, 0, 256, 512);
-  ctx.strokeStyle = '#64748b';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(4, 4, 248, 504);
-
-  for (let u = 0; u < 8; u++) {
-    const y = 20 + u * 59;
-    ctx.fillStyle = u % 2 === 0 ? '#2b3952' : '#243147';
-    ctx.fillRect(16, y, 224, 50);
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(16, y, 224, 50);
-    ctx.fillStyle = '#0f172a';
-    for (let g = 0; g < 11; g++) ctx.fillRect(28 + g * 10, y + 12, 5, 26);
-    ctx.fillStyle = '#3b4c68';
-    ctx.fillRect(148, y + 10, 48, 30);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(154, y + 15, 36, 7);
-    ctx.fillRect(154, y + 27, 36, 7);
-
-    const led = u === 1 || u === 5 ? '#10b981' : accentHex;
-    ectx.fillStyle = led; ctx.fillRect(208, y + 15, 18, 6);
-    ctx.fillStyle = led; ctx.fillRect(208, y + 15, 18, 6);
-    const led2 = u % 3 === 0 ? '#38bdf8' : led;
-    ectx.fillStyle = led2; ectx.fillRect(208, y + 28, 8, 6);
-    ctx.fillStyle = led2; ctx.fillRect(208, y + 28, 8, 6);
-    if (u % 2 === 0) {
-      ectx.fillStyle = '#fbbf24'; ectx.fillRect(220, y + 28, 6, 6);
-      ctx.fillStyle = '#fbbf24'; ctx.fillRect(220, y + 28, 6, 6);
-    }
-  }
-  const map = new THREE.CanvasTexture(cMap);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const emissiveMap = new THREE.CanvasTexture(cEm);
-  emissiveMap.colorSpace = THREE.SRGBColorSpace;
-  return { map, emissiveMap };
-}
-
-// --- Custom GLSL Fresnel + Scan-Wave + Exact 3D Hit-Ripple Shield ---
-function makeFresnelShieldMaterial() {
+// --- Custom GLSL Hex-Grid Optical Firewall Curtain Shader ---
+function makeBarrierShader() {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    side: THREE.FrontSide,
+    side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     uniforms: {
       uTime: { value: 0 },
-      uColor: { value: new THREE.Color(0x3b82f6) },
-      uHitPos: { value: new THREE.Vector3(0, 10, 0) },
+      uColor: { value: new THREE.Color(0x38bdf8) },
+      uHitPos: { value: new THREE.Vector3(0, 20, 0) },
       uHitTime: { value: 10.0 },
-      uOpacity: { value: 0.72 },
     },
     vertexShader: `
       varying vec3 vNormal;
@@ -249,9 +195,9 @@ function makeFresnelShieldMaterial() {
       void main() {
         vLocalPos = position;
         vNormal = normalize(normalMatrix * normal);
-        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-        vViewPos = -mvPos.xyz;
-        gl_Position = projectionMatrix * mvPos;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mv.xyz;
+        gl_Position = projectionMatrix * mv;
       }
     `,
     fragmentShader: `
@@ -259,60 +205,42 @@ function makeFresnelShieldMaterial() {
       uniform vec3 uColor;
       uniform vec3 uHitPos;
       uniform float uHitTime;
-      uniform float uOpacity;
       varying vec3 vNormal;
       varying vec3 vViewPos;
       varying vec3 vLocalPos;
+
+      float hexDist(vec2 p) {
+        p = abs(p);
+        float c = dot(p, normalize(vec2(1.0, 1.73205)));
+        return max(c, p.x);
+      }
+
       void main() {
         vec3 n = normalize(vNormal);
         vec3 v = normalize(vViewPos);
-        float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-        float scan = smoothstep(0.92, 1.0, sin(vLocalPos.y * 5.2 - uTime * 2.2));
-        float grid = smoothstep(0.94, 1.0, abs(sin(vLocalPos.y * 14.0))) * 0.16;
-        float dist = length(vLocalPos - uHitPos);
-        float ring = smoothstep(0.22, 0.0, abs(dist - uHitTime * 2.4)) * max(0.0, 1.0 - uHitTime * 0.8);
-        vec3 impactCol = vec3(1.0, 0.25, 0.45) * ring * 2.4;
-        vec3 col = uColor * (fresnel * 1.15 + scan * 0.48 + grid) + impactCol;
-        float alpha = (fresnel * 0.85 + scan * 0.3 + grid + ring * 0.95) * uOpacity;
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
-      }
-    `,
-  });
-}
+        float fresnel = pow(1.0 - max(abs(dot(n, v)), 0.0), 2.5);
 
-// --- Volumetric Overhead Light Cone Shader ---
-function makeVolumetricConeMaterial(hexColor, opacity) {
-  return new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    uniforms: {
-      uColor: { value: new THREE.Color(hexColor) },
-      uOpacity: { value: opacity },
-    },
-    vertexShader: `
-      varying vec2 vUv;
-      varying vec3 vNormal;
-      varying vec3 vViewDir;
-      void main() {
-        vUv = uv;
-        vNormal = normalize(normalMatrix * normal);
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vViewDir = normalize(-mv.xyz);
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uColor;
-      uniform float uOpacity;
-      varying vec2 vUv;
-      varying vec3 vNormal;
-      varying vec3 vViewDir;
-      void main() {
-        float vertical = smoothstep(0.0, 0.85, vUv.y) * smoothstep(1.0, 0.65, vUv.y);
-        float edge = pow(abs(dot(vNormal, vViewDir)), 1.6);
-        gl_FragColor = vec4(uColor, vertical * edge * uOpacity);
+        // Animated hex lattice
+        vec2 uv = vec2(atan(vLocalPos.x, vLocalPos.z) * 4.5, vLocalPos.y * 4.0);
+        vec2 r = vec2(1.0, 1.73205);
+        vec2 h = r * 0.5;
+        vec2 a = mod(uv, r) - h;
+        vec2 b = mod(uv - h, r) - h;
+        vec2 gv = length(a) < length(b) ? a : b;
+        float hd = hexDist(gv);
+        float hexEdge = smoothstep(0.42, 0.49, hd);
+
+        // Traveling scan wave
+        float scan = smoothstep(0.92, 1.0, sin(vLocalPos.y * 4.6 - uTime * 2.4));
+
+        // 3D Impact ripple
+        float d = length(vLocalPos - uHitPos);
+        float ripple = smoothstep(0.28, 0.0, abs(d - uHitTime * 2.8)) * max(0.0, 1.0 - uHitTime * 0.85);
+        vec3 hitCol = vec3(1.0, 0.22, 0.42) * ripple * 2.8;
+
+        vec3 col = uColor * (fresnel * 1.1 + hexEdge * 0.32 + scan * 0.55) + hitCol;
+        float alpha = clamp(fresnel * 0.72 + hexEdge * 0.26 + scan * 0.35 + ripple * 0.95, 0.0, 0.95);
+        gl_FragColor = vec4(col, alpha);
       }
     `,
   });
@@ -329,61 +257,57 @@ export function mountOSFWVault() {
 
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      alpha: false,
-      powerPreference: 'high-performance',
-    });
-  } catch (err) {
-    stage.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;font-family:monospace;font-size:12px;color:#64748b;padding:24px;text-align:center">WebGL is unavailable on this browser — view the interactive packet trace above.</div>';
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  } catch {
+    stage.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;font-family:monospace;font-size:12px;color:#94a3b8;padding:24px;text-align:center">WebGL unavailable — inspect the live packet trace above.</div>';
     return;
   }
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.18;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
+  // Always-dark obsidian studio so PBR metal reflections, LEDs, Reflector & bloom look hyper-real
   const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x040811);
+  scene.fog = new THREE.FogExp2(0x040811, 0.042);
 
-  // 1. Real PBR Image-Based Lighting (PMREMGenerator + RoomEnvironment)
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
 
-  const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 140);
+  const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 120);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.055;
   controls.enableZoom = false;
   controls.enablePan = false;
-  controls.minPolarAngle = 0.24;
-  controls.maxPolarAngle = Math.PI * 0.46;
-  controls.target.set(0, 1.48, 0);
+  controls.minPolarAngle = 0.25;
+  controls.maxPolarAngle = Math.PI * 0.47;
+  controls.target.set(0, 1.45, 0);
 
-  // 10. Post-Processing Composer (UnrealBloomPass + OutputPass)
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(960, 460), 0.34, 0.45, 0.78);
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(1280, 580), 0.55, 0.48, 0.62);
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
 
   let camPreset = 'orbit';
-  const desiredCamPos = new THREE.Vector3(6.9, 4.0, 7.6);
+  const desiredCamPos = new THREE.Vector3(6.2, 2.85, 8.2);
   let lerpCamera = false;
 
   function applyResponsiveCamera(snap) {
-    const w = stage.clientWidth || 960;
-    const h = stage.clientHeight || 460;
+    const w = stage.clientWidth || 1280;
+    const h = stage.clientHeight || 580;
     const aspect = w / Math.max(1, h);
-    const scale = aspect < 1.15 ? 1.82 : (aspect < 1.45 ? 1.25 : 1.0);
+    const scale = aspect < 1.1 ? 1.72 : (aspect < 1.45 ? 1.24 : 1.0);
     let base;
-    if (camPreset === 'top') base = new THREE.Vector3(0.15, 10.4, 4.5);
-    else if (camPreset === 'close') base = new THREE.Vector3(3.95, 2.55, 4.3);
-    else base = new THREE.Vector3(6.9, 4.0, 7.5);
+    if (camPreset === 'top') base = new THREE.Vector3(0.2, 10.6, 5.2);
+    else if (camPreset === 'close') base = new THREE.Vector3(3.4, 2.1, 4.6);
+    else base = new THREE.Vector3(6.1, 2.75, 8.1);
     desiredCamPos.copy(base).multiplyScalar(scale);
     if (snap) {
       camera.position.copy(desiredCamPos);
@@ -398,386 +322,253 @@ export function mountOSFWVault() {
     bloomPass.resolution.set(w, h);
   }
 
-  // Three-Point Studio Lighting
-  const hemi = new THREE.HemisphereLight(0xeef4ff, 0x334155, 0.85);
-  scene.add(hemi);
-  const keyLight = new THREE.DirectionalLight(0xffffff, 2.25);
-  keyLight.position.set(7.5, 12.5, 6.5);
+  // Dramatic Data Center Lighting
+  scene.add(new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.65));
+  const keyLight = new THREE.DirectionalLight(0xe0f2fe, 1.9);
+  keyLight.position.set(6, 11, 8);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
-  keyLight.shadow.camera.near = 2;
-  keyLight.shadow.camera.far = 32;
-  keyLight.shadow.camera.left = -8.5;
-  keyLight.shadow.camera.right = 8.5;
-  keyLight.shadow.camera.top = 8.5;
-  keyLight.shadow.camera.bottom = -8.5;
+  keyLight.shadow.camera.near = 2; keyLight.shadow.camera.far = 30;
+  keyLight.shadow.camera.left = -9; keyLight.shadow.camera.right = 9;
+  keyLight.shadow.camera.top = 9; keyLight.shadow.camera.bottom = -9;
   keyLight.shadow.bias = -0.0004;
-  keyLight.shadow.normalBias = 0.02;
-  keyLight.shadow.radius = 3;
   scene.add(keyLight);
 
-  const rimBlue = new THREE.PointLight(0x3b82f6, 26, 20, 2);
-  rimBlue.position.set(-5.4, 4.2, -4.0);
-  scene.add(rimBlue);
-  const rimTeal = new THREE.PointLight(0x10b981, 16, 18, 2);
-  rimTeal.position.set(5.4, 2.8, -3.6);
-  scene.add(rimTeal);
-  const coreLight = new THREE.PointLight(0x3b82f6, 14, 11, 2);
-  coreLight.position.set(0, 2.0, 0);
-  scene.add(coreLight);
+  const blueSpot = new THREE.PointLight(0x38bdf8, 36, 18, 2);
+  blueSpot.position.set(-4.5, 4.4, 3.2);
+  scene.add(blueSpot);
+  const emeraldSpot = new THREE.PointLight(0x10b981, 26, 16, 2);
+  emeraldSpot.position.set(4.8, 3.4, -2.8);
+  scene.add(emeraldSpot);
+  const coreGlow = new THREE.PointLight(0x3b82f6, 24, 10, 2);
+  coreGlow.position.set(0, 1.95, 0);
+  scene.add(coreGlow);
 
-  // 2 & 3. Real Planar Floor Reflection (THREE.Reflector) under Translucent Sobel-Normal Floor
-  const reflector = new Reflector(new THREE.CircleGeometry(14, 48), {
+  // Real Planar Mirror Reflection Floor + Glossy Sobel-Normal Obsidian Tiles
+  const reflector = new Reflector(new THREE.PlaneGeometry(38, 38), {
     clipBias: 0.003,
-    textureWidth: 512,
-    textureHeight: 512,
-    color: 0x8ea3c4,
+    textureWidth: 640,
+    textureHeight: 640,
+    color: 0x5c7399,
   });
   reflector.rotation.x = -Math.PI / 2;
-  reflector.position.y = -0.008;
+  reflector.position.y = -0.01;
   scene.add(reflector);
 
-  const tileMaps = makeTileMaps();
-  const floorMat = new THREE.MeshStandardMaterial({
-    color: 0xe6edf8,
-    normalMap: tileMaps.normalMap,
-    normalScale: new THREE.Vector2(0.45, 0.45),
-    roughnessMap: tileMaps.roughnessMap,
-    roughness: 0.34,
-    metalness: 0.2,
-    transparent: true,
-    opacity: 0.84,
-  });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(58, 58), floorMat);
+  const floorMaps = makeFloorMaps();
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(56, 56),
+    new THREE.MeshStandardMaterial({
+      color: 0x091121,
+      normalMap: floorMaps.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: floorMaps.roughnessMap,
+      roughness: 0.28,
+      metalness: 0.35,
+      transparent: true,
+      opacity: 0.58,
+    })
+  );
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const grid = new THREE.GridHelper(26, 26, 0xbfd0ea, 0xd7e1f0);
-  grid.position.y = 0.005;
-  scene.add(grid);
-
-  // 4. GPU InstancedMesh — 120 Distant Data-Center Monoliths in 1 Draw Call
-  const skylineGeo = new THREE.BoxGeometry(1, 1, 1);
-  const skylineMat = new THREE.MeshStandardMaterial({
-    color: 0x1b273e,
-    roughness: 0.55,
-    metalness: 0.65,
+  // Shared Metal & Emissive Materials
+  const metalMaps = makeBrushedMetal();
+  const chassisMat = new THREE.MeshStandardMaterial({
+    map: metalMaps.map,
+    normalMap: metalMaps.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    metalness: 0.88,
+    roughness: 0.26,
   });
-  const SKY_COUNT = 120;
-  const skyline = new THREE.InstancedMesh(skylineGeo, skylineMat, SKY_COUNT);
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < SKY_COUNT; i++) {
-    const ang = (i / SKY_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
-    const rad = 11.5 + Math.random() * 14.5;
-    const h = 1.6 + Math.random() * 7.8;
-    const w = 0.55 + Math.random() * 1.15;
-    const d = 0.55 + Math.random() * 1.15;
-    dummy.position.set(Math.cos(ang) * rad, h * 0.5, Math.sin(ang) * rad);
-    dummy.rotation.y = -ang;
-    dummy.scale.set(w, h, d);
-    dummy.updateMatrix();
-    skyline.setMatrixAt(i, dummy.matrix);
-  }
-  skyline.instanceMatrix.needsUpdate = true;
-  scene.add(skyline);
-
-  // 5. Volumetric Overhead Spotlight Cone
-  const coneMat = makeVolumetricConeMaterial(0x3b82f6, 0.14);
-  const lightCone = new THREE.Mesh(new THREE.ConeGeometry(3.8, 9.2, 36, 1, true), coneMat);
-  lightCone.position.y = 4.9;
-  scene.add(lightCone);
-
-  // Brushed Metal PBR Maps
-  const titMaps = makeBrushedMetalMaps('#8fa0b8');
-  const allyMaps = makeBrushedMetalMaps('#2c3a50');
-  const plinthTexLight = makePlinthTexture(false);
-  const plinthTexDark = makePlinthTexture(true);
-
-  const titaniumMat = new THREE.MeshStandardMaterial({
-    map: titMaps.map,
-    normalMap: titMaps.normalMap,
-    normalScale: new THREE.Vector2(0.35, 0.35),
-    metalness: 0.9,
-    roughness: 0.24,
-  });
-  const darkAlloyMat = new THREE.MeshStandardMaterial({
-    map: allyMaps.map,
-    normalMap: allyMaps.normalMap,
-    normalScale: new THREE.Vector2(0.4, 0.4),
-    metalness: 0.86,
-    roughness: 0.28,
-  });
-  const glowBlueMat = new THREE.MeshStandardMaterial({
-    color: 0x3b82f6, emissive: 0x2563eb, emissiveIntensity: 2.0, roughness: 0.15,
-  });
-  const glowEmeraldMat = new THREE.MeshStandardMaterial({
-    color: 0x10b981, emissive: 0x059669, emissiveIntensity: 1.8, roughness: 0.2,
-  });
-
-  // Stepped Machined Plinth
-  const plinthBase = new THREE.Mesh(new THREE.CylinderGeometry(3.85, 4.18, 0.14, 64), titaniumMat);
-  plinthBase.position.y = 0.07; plinthBase.receiveShadow = true; plinthBase.castShadow = true;
-  scene.add(plinthBase);
-
-  const plinthMat = new THREE.MeshStandardMaterial({ map: plinthTexLight, roughness: 0.38, metalness: 0.35 });
-  const plinthTop = new THREE.Mesh(new THREE.CylinderGeometry(3.55, 3.65, 0.08, 64), plinthMat);
-  plinthTop.position.y = 0.18; plinthTop.receiveShadow = true;
-  scene.add(plinthTop);
-
-  const plinthRing = new THREE.Mesh(new THREE.TorusGeometry(3.62, 0.026, 16, 80), glowBlueMat);
-  plinthRing.rotation.x = Math.PI / 2; plinthRing.position.y = 0.22;
-  scene.add(plinthRing);
-
-  const cradle = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.28, 0.38, 6), darkAlloyMat);
-  cradle.position.y = 0.4; cradle.castShadow = true; cradle.receiveShadow = true;
-  scene.add(cradle);
-  const cradleGlow = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.025, 12, 6), glowBlueMat);
-  cradleGlow.rotation.x = Math.PI / 2; cradleGlow.position.y = 0.59;
-  scene.add(cradleGlow);
-
-  // Floating Multi-Part Sovereign Vault Core
-  const vaultGroup = new THREE.Group();
-  vaultGroup.position.y = 2.04;
-  scene.add(vaultGroup);
-
-  const hexGroup = new THREE.Group();
-  for (let i = -1; i <= 1; i++) {
-    const rOuter = 1.15 - Math.abs(i) * 0.14;
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(rOuter, 0.095, 16, 6), i === 0 ? titaniumMat : darkAlloyMat);
-    collar.rotation.x = Math.PI / 2; collar.position.y = i * 0.44;
-    collar.castShadow = true; collar.receiveShadow = true;
-    hexGroup.add(collar);
-    const trim = new THREE.Mesh(new THREE.TorusGeometry(rOuter + 0.03, 0.018, 12, 6), glowBlueMat);
-    trim.rotation.x = Math.PI / 2; trim.position.y = i * 0.44;
-    hexGroup.add(trim);
-    for (let f = 0; f < 6; f++) {
-      const ang = (f / 6) * Math.PI * 2 + Math.PI / 6;
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.08), i === 0 ? darkAlloyMat : titaniumMat);
-      fin.position.set(Math.cos(ang) * rOuter, i * 0.44, Math.sin(ang) * rOuter);
-      fin.lookAt(0, i * 0.44, 0); fin.castShadow = true;
-      hexGroup.add(fin);
-    }
-  }
-  vaultGroup.add(hexGroup);
-
-  const crystalMat = new THREE.MeshPhysicalMaterial({
-    color: 0x3b82f6, emissive: 0x1d4ed8, emissiveIntensity: 1.25,
-    metalness: 0.15, roughness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.04,
-    ior: 1.55, transparent: true, opacity: 0.92,
-  });
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), crystalMat);
-  crystal.castShadow = true;
-  vaultGroup.add(crystal);
-
-  const innerCage = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.84, 1),
-    new THREE.MeshBasicMaterial({ color: 0x93c5fd, wireframe: true, transparent: true, opacity: 0.42 })
-  );
-  vaultGroup.add(innerCage);
-
-  const gyro1 = new THREE.Group();
-  const g1Ring = new THREE.Mesh(new THREE.TorusGeometry(1.62, 0.036, 16, 96), titaniumMat);
-  g1Ring.castShadow = true; gyro1.add(g1Ring);
-  gyro1.add(new THREE.Mesh(new THREE.TorusGeometry(1.62, 0.014, 10, 96), glowBlueMat));
-  for (let b = 0; b < 4; b++) {
-    const ba = (b / 4) * Math.PI * 2;
-    const pip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), glowBlueMat);
-    pip.position.set(Math.cos(ba) * 1.62, Math.sin(ba) * 1.62, 0);
-    gyro1.add(pip);
-  }
-  vaultGroup.add(gyro1);
-
-  const gyro2 = new THREE.Group();
-  gyro2.add(new THREE.Mesh(new THREE.TorusGeometry(1.94, 0.026, 14, 96), glowEmeraldMat));
-  gyro2.rotation.x = Math.PI / 3;
-  vaultGroup.add(gyro2);
-
-  // 6. Custom GLSL Fresnel + Scan-Wave + Exact 3D Hit-Ripple Shield
-  const shieldShaderMat = makeFresnelShieldMaterial();
-  vaultGroup.add(new THREE.Mesh(new THREE.SphereGeometry(2.26, 64, 48), shieldShaderMat));
-  const shieldWireMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6, wireframe: true, transparent: true, opacity: 0.12 });
-  const shieldWire = new THREE.Mesh(new THREE.IcosahedronGeometry(2.28, 2), shieldWireMat);
-  vaultGroup.add(shieldWire);
-
-  // 7 & 8. 6 Sculpted Enterprise Server Racks + Optical Fiber Conduits
-  const rackGroup = new THREE.Group();
-  scene.add(rackGroup);
-  const fiberBeads = [];
-  const rackAccents = ['#3b82f6', '#10b981', '#2563eb', '#06b6d4', '#6366f1', '#10b981'];
+  const glowBlue = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 2.3, roughness: 0.15 });
+  const glowCobalt = new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x2563eb, emissiveIntensity: 2.1, roughness: 0.15 });
+  const glowEmerald = new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 2.1, roughness: 0.18 });
   const glassDoorMat = new THREE.MeshPhysicalMaterial({
-    color: 0xcbd5e1, transparent: true, opacity: 0.18, roughness: 0.06, metalness: 0.1, clearcoat: 1.0,
+    color: 0x93c5fd, transparent: true, opacity: 0.14, roughness: 0.06, metalness: 0.1, clearcoat: 1.0,
   });
 
-  for (let i = 0; i < 6; i++) {
-    const ang = (i / 6) * Math.PI * 2;
-    const rad = 2.98;
+  // Overhead Architectural Linear LED Light Strips (reflect crisply in wet obsidian floor!)
+  for (let l = -2; l <= 2; l++) {
+    const strip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.04, 16),
+      l % 2 === 0 ? glowBlue : glowEmerald
+    );
+    strip.position.set(l * 2.8, 5.2, 0);
+    scene.add(strip);
+  }
+
+  // Build Detailed Enterprise Server Rack Helper (Front LED panel faces +Z!)
+  const rackTexturesA = makeServerRackMaps('#38bdf8', '#10b981');
+  const rackTexturesB = makeServerRackMaps('#60a5fa', '#fbbf24');
+  const faceMatA = new THREE.MeshStandardMaterial({
+    map: rackTexturesA.map, emissiveMap: rackTexturesA.emissiveMap, emissive: 0xffffff,
+    emissiveIntensity: 1.85, metalness: 0.65, roughness: 0.3,
+  });
+  const faceMatB = new THREE.MeshStandardMaterial({
+    map: rackTexturesB.map, emissiveMap: rackTexturesB.emissiveMap, emissive: 0xffffff,
+    emissiveIntensity: 1.75, metalness: 0.65, roughness: 0.3,
+  });
+
+  function buildRack(variant) {
+    const g = new THREE.Group();
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.1, 0.72), chassisMat);
+    plinth.position.y = 0.05; plinth.castShadow = true; plinth.receiveShadow = true; g.add(plinth);
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(0.82, 2.15, 0.64),
+      [chassisMat, chassisMat, chassisMat, chassisMat, variant === 0 ? faceMatA : faceMatB, chassisMat]
+    );
+    body.position.y = 1.18; body.castShadow = true; body.receiveShadow = true; g.add(body);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.76, 2.04, 0.02), glassDoorMat);
+    glass.position.set(0, 1.18, 0.335); g.add(glass);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.08, 0.7), chassisMat);
+    crown.position.y = 2.29; g.add(crown);
+    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.032, 0.04), variant === 0 ? glowBlue : glowEmerald);
+    ledBar.position.set(0, 2.34, 0.28); g.add(ledBar);
+    return g;
+  }
+
+  // Two Receding Tier-4 Data Center Server Aisles (facing inward toward central Firewall Core!)
+  const aisleGroup = new THREE.Group();
+  for (let row = -3; row <= 3; row++) {
+    if (Math.abs(row) === 0) continue; // open cross-corridor around Firewall Gate
+    const z = row * 1.48;
+    const leftRack = buildRack(Math.abs(row) % 2);
+    leftRack.position.set(-4.35, 0, z);
+    leftRack.rotation.y = Math.PI / 2; // faces +X toward center corridor & viewer
+    aisleGroup.add(leftRack);
+
+    const rightRack = buildRack((Math.abs(row) + 1) % 2);
+    rightRack.position.set(4.35, 0, z);
+    rightRack.rotation.y = -Math.PI / 2; // faces -X toward center corridor & viewer
+    aisleGroup.add(rightRack);
+  }
+  scene.add(aisleGroup);
+
+  // 4 Angled Hero Edge Racks right around the Central Platform (FRONT FACES POINT OUTWARD TOWARD VIEWER!)
+  const heroAngles = [0.68, 2.46, -0.68, -2.46];
+  const fiberBeads = [];
+  heroAngles.forEach((ang, idx) => {
+    const rad = 3.15;
     const rx = Math.cos(ang) * rad, rz = Math.sin(ang) * rad;
-    const rack = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.48), titaniumMat);
-    base.position.y = 0.26; base.castShadow = true; base.receiveShadow = true; rack.add(base);
+    const r = buildRack(idx % 2);
+    r.scale.setScalar(0.76);
+    r.position.set(rx, 0, rz);
+    // Outward-facing rotation so camera always sees the glowing glass blade fronts!
+    r.rotation.y = Math.atan2(rx, rz);
+    scene.add(r);
 
-    const { map, emissiveMap } = makeRackFaceTextures(rackAccents[i]);
-    const faceMat = new THREE.MeshStandardMaterial({
-      map, emissiveMap, emissive: 0xffffff, emissiveIntensity: 1.65, metalness: 0.62, roughness: 0.34,
-    });
-    const chassis = new THREE.Mesh(
-      new THREE.BoxGeometry(0.54, 1.08, 0.4),
-      [darkAlloyMat, darkAlloyMat, darkAlloyMat, darkAlloyMat, faceMat, darkAlloyMat]
-    );
-    chassis.position.y = 0.84; chassis.castShadow = true; chassis.receiveShadow = true; rack.add(chassis);
-
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.06, 0.44), titaniumMat);
-    crown.position.y = 1.41; crown.castShadow = true; rack.add(crown);
-    const bar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.025, 0.03),
-      new THREE.MeshStandardMaterial({ color: rackAccents[i], emissive: rackAccents[i], emissiveIntensity: 2.1 })
-    );
-    bar.position.set(0, 1.445, 0.16); rack.add(bar);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.02, 0.018), glassDoorMat);
-    door.position.set(0, 0.84, 0.215); rack.add(door);
-
-    rack.position.set(rx, 0, rz); rack.lookAt(0, 0.84, 0);
-    rackGroup.add(rack);
-
+    // Optical fiber conduit running from rack into central Firewall Core
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(rx * 0.89, 0.26, rz * 0.89),
-      new THREE.Vector3(rx * 0.68, 0.21, rz * 0.68),
-      new THREE.Vector3(rx * 0.42, 0.24, rz * 0.42),
-      new THREE.Vector3(Math.cos(ang) * 0.96, 0.34, Math.sin(ang) * 0.96),
+      new THREE.Vector3(rx * 0.86, 0.14, rz * 0.86),
+      new THREE.Vector3(rx * 0.56, 0.08, rz * 0.56),
+      new THREE.Vector3(Math.cos(ang) * 1.15, 0.14, Math.sin(ang) * 1.15),
     ]);
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.036, 10, false), darkAlloyMat);
-    tube.receiveShadow = true; rackGroup.add(tube);
-
-    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), i % 2 === 0 ? glowBlueMat : glowEmeraldMat);
-    rackGroup.add(bead);
-    fiberBeads.push({ bead, curve, offset: i / 6, speed: 0.009 + (i % 3) * 0.002 });
-  }
-
-  // 9. GPU Spark Burst Particle System (320 particles)
-  const SPARK_COUNT = 320;
-  const sparkPos = new Float32Array(SPARK_COUNT * 3);
-  const sparkVel = [];
-  const sparkLife = new Float32Array(SPARK_COUNT);
-  for (let i = 0; i < SPARK_COUNT; i++) {
-    sparkPos[i * 3 + 1] = -50;
-    sparkVel.push(new THREE.Vector3());
-    sparkLife[i] = 0;
-  }
-  const sparkGeo = new THREE.BufferGeometry();
-  sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
-  const sparkMat = new THREE.PointsMaterial({
-    color: 0xfb7185,
-    size: 0.14,
-    transparent: true,
-    opacity: 0.92,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.038, 10, false), chassisMat));
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), idx % 2 === 0 ? glowBlue : glowEmerald);
+    scene.add(bead);
+    fiberBeads.push({ bead, curve, offset: idx * 0.25, speed: 0.011 + idx * 0.002 });
   });
-  const sparks = new THREE.Points(sparkGeo, sparkMat);
-  scene.add(sparks);
-  let sparkCursor = 0;
 
-  function emitSparks(pos, count) {
-    for (let k = 0; k < count; k++) {
-      const i = sparkCursor;
-      sparkCursor = (sparkCursor + 1) % SPARK_COUNT;
-      sparkPos[i * 3] = pos.x;
-      sparkPos[i * 3 + 1] = pos.y;
-      sparkPos[i * 3 + 2] = pos.z;
-      const dir = pos.clone().sub(vaultCenter).normalize();
-      sparkVel[i].set(
-        dir.x * (0.06 + Math.random() * 0.08) + (Math.random() - 0.5) * 0.08,
-        dir.y * (0.06 + Math.random() * 0.08) + Math.random() * 0.06,
-        dir.z * (0.06 + Math.random() * 0.08) + (Math.random() - 0.5) * 0.08
+  // Central Stepped Cyber-Vault Dais
+  const dais1 = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.32, 0.12, 6), chassisMat);
+  dais1.position.y = 0.06; dais1.receiveShadow = true; dais1.castShadow = true; scene.add(dais1);
+  const daisRing = new THREE.Mesh(new THREE.TorusGeometry(2.06, 0.032, 12, 6), glowCobalt);
+  daisRing.rotation.x = Math.PI / 2; daisRing.position.y = 0.13; scene.add(daisRing);
+
+  // --- Sculpted Hero: OSFW Optical Inspection Core + Twin Titanium Turbine Rings ---
+  const vault = new THREE.Group();
+  vault.position.y = 1.9;
+  scene.add(vault);
+
+  const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.085, 18, 6), chassisMat);
+  ringA.castShadow = true; vault.add(ringA);
+  vault.add(new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.022, 10, 6), glowBlue));
+
+  const ringB = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.055, 16, 72), chassisMat);
+  ringB.rotation.x = Math.PI / 3; vault.add(ringB);
+  const ringBGlow = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.018, 10, 72), glowEmerald);
+  ringBGlow.rotation.x = Math.PI / 3; vault.add(ringBGlow);
+
+  // Inner Glowing Firewall Crystal
+  const coreMat = new THREE.MeshPhysicalMaterial({
+    color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.9,
+    metalness: 0.2, roughness: 0.06, clearcoat: 1.0, transparent: true, opacity: 0.94,
+  });
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), coreMat);
+  vault.add(core);
+
+  // Custom GLSL Hex-Lattice Fresnel Energy Barrier
+  const barrierMat = makeBarrierShader();
+  const barrier = new THREE.Mesh(new THREE.SphereGeometry(2.08, 64, 48), barrierMat);
+  vault.add(barrier);
+
+  // 320-Particle Deflection Spark System
+  const SPARKS = 320;
+  const sPos = new Float32Array(SPARKS * 3);
+  const sVel = [];
+  const sLife = new Float32Array(SPARKS);
+  for (let i = 0; i < SPARKS; i++) {
+    sPos[i * 3 + 1] = -50;
+    sVel.push(new THREE.Vector3());
+    sLife[i] = 0;
+  }
+  const sGeo = new THREE.BufferGeometry();
+  sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+  const sMat = new THREE.PointsMaterial({
+    color: 0xfb7185, size: 0.14, transparent: true, opacity: 0.95,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  scene.add(new THREE.Points(sGeo, sMat));
+  let sCursor = 0;
+  const vaultCenter = new THREE.Vector3(0, 1.9, 0);
+
+  function burst(pos, n) {
+    for (let k = 0; k < n; k++) {
+      const i = sCursor; sCursor = (sCursor + 1) % SPARKS;
+      sPos[i * 3] = pos.x; sPos[i * 3 + 1] = pos.y; sPos[i * 3 + 2] = pos.z;
+      const d = pos.clone().sub(vaultCenter).normalize();
+      sVel[i].set(
+        d.x * (0.06 + Math.random() * 0.09) + (Math.random() - 0.5) * 0.08,
+        d.y * (0.06 + Math.random() * 0.09) + Math.random() * 0.06,
+        d.z * (0.06 + Math.random() * 0.09) + (Math.random() - 0.5) * 0.08
       );
-      sparkLife[i] = 1.0;
+      sLife[i] = 1.0;
     }
   }
 
-  // Ballistic 3D Packets & Shockwaves
-  const packetGeo = new THREE.SphereGeometry(0.08, 12, 12);
-  const hostileMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 2.3 });
-  const benignMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x2563eb, emissiveIntensity: 2.0 });
-  const dockerMat = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 2.1 });
-  const ringGeo = new THREE.RingGeometry(0.11, 0.17, 28);
+  // Ballistic Attack / Legitimate Packet Stream
+  const pktGeo = new THREE.SphereGeometry(0.08, 10, 10);
+  const hostileMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 2.6 });
+  const benignMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 2.3 });
+  const dockerMat = new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 2.3 });
   const packets = [];
-  const ripples = [];
 
-  let fmode = 'normal';
-  let paused = false;
-  let inView = true;
-  let tick = 0;
-  let hitElapsed = 10.0;
-  let raf = 0;
-  const vaultCenter = new THREE.Vector3(0, 2.04, 0);
-  const tmpPos = new THREE.Vector3();
+  let fmode = 'normal', paused = false, inView = true, tick = 0, hitTime = 10, raf = 0;
+  const tmp = new THREE.Vector3();
 
   function spawnPacket() {
-    const theta = Math.random() * Math.PI * 2;
-    const phi = (Math.random() - 0.1) * Math.PI * 0.52;
-    const dist = 5.4 + Math.random() * 1.4;
-    const hostile = Math.random() < (fmode === 'ddos' ? 0.8 : (fmode === 'docker' ? 0.14 : 0.44));
-    const mesh = new THREE.Mesh(packetGeo, hostile ? hostileMat : (fmode === 'docker' ? dockerMat : benignMat));
-    const start = new THREE.Vector3(
-      Math.cos(phi) * Math.cos(theta) * dist,
-      2.04 + Math.sin(phi) * dist * 0.72,
-      Math.cos(phi) * Math.sin(theta) * dist
-    );
-    if (start.y < 0.55) start.y = 0.55 + Math.random() * 1.4;
+    const th = Math.random() * Math.PI * 2;
+    const ph = (Math.random() - 0.1) * Math.PI * 0.48;
+    const dist = 6.0 + Math.random() * 1.4;
+    const hostile = Math.random() < (fmode === 'ddos' ? 0.82 : (fmode === 'docker' ? 0.14 : 0.46));
+    const mesh = new THREE.Mesh(pktGeo, hostile ? hostileMat : (fmode === 'docker' ? dockerMat : benignMat));
+    const start = new THREE.Vector3(Math.cos(ph) * Math.cos(th) * dist, 2.0 + Math.sin(ph) * dist * 0.5, Math.cos(ph) * Math.sin(th) * dist);
+    if (start.y < 0.7) start.y = 0.7 + Math.random() * 1.2;
     mesh.position.copy(start); scene.add(mesh);
-    const mid = start.clone().lerp(vaultCenter, 0.5);
-    mid.y += (Math.random() - 0.2) * 1.5;
+    const mid = start.clone().lerp(vaultCenter, 0.5); mid.y += (Math.random() - 0.2) * 1.2;
     packets.push({
       mesh, curve: new THREE.QuadraticBezierCurve3(start, mid, vaultCenter),
-      t: 0, speed: (fmode === 'ddos' ? 0.022 : 0.014) + Math.random() * 0.008,
+      t: 0, speed: (fmode === 'ddos' ? 0.025 : 0.015) + Math.random() * 0.008,
       hostile, deflected: false, vel: new THREE.Vector3(), life: 1,
     });
   }
 
-  function spawnRipple(pos) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false });
-    const m = new THREE.Mesh(ringGeo, mat);
-    m.position.copy(pos); m.lookAt(vaultCenter); scene.add(m);
-    ripples.push({ mesh: m, mat, life: 1, scale: 1 });
-  }
-
-  function applyThemeColors() {
-    const dark = isDarkTheme();
-    const bgHex = dark ? 0x050a14 : 0xedf2fa;
-    scene.background = new THREE.Color(bgHex);
-    scene.fog = new THREE.FogExp2(bgHex, dark ? 0.048 : 0.036);
-    floorMat.color.setHex(dark ? 0x0a1326 : 0xe4ebf7);
-    floorMat.opacity = dark ? 0.72 : 0.85;
-    skylineMat.color.setHex(dark ? 0x162238 : 0xc6d3e7);
-    plinthMat.map = dark ? plinthTexDark : plinthTexLight;
-    plinthMat.needsUpdate = true;
-    grid.material.color.setHex(dark ? 0x1b2d4d : 0xbfd0ea);
-    hemi.intensity = dark ? 0.58 : 0.95;
-    keyLight.intensity = dark ? 1.8 : 2.35;
-    rimBlue.intensity = dark ? 34 : 18;
-    rimTeal.intensity = dark ? 22 : 12;
-    bloomPass.strength = dark ? 0.44 : 0.16;
-    bloomPass.threshold = dark ? 0.72 : 0.9;
-    coneMat.uniforms.uOpacity.value = dark ? 0.16 : 0.07;
-    shieldShaderMat.uniforms.uOpacity.value = dark ? 0.82 : 0.56;
-    shieldWireMat.opacity = dark ? 0.16 : 0.1;
-    if (fmode === 'normal') {
-      const c = dark ? 0x60a5fa : 0x0b57d0;
-      shieldShaderMat.uniforms.uColor.value.setHex(c);
-      shieldWireMat.color.setHex(c);
-      coneMat.uniforms.uColor.value.setHex(c);
-    }
-  }
-
-  applyThemeColors();
   applyResponsiveCamera(true);
-
-  const themeObs = new MutationObserver(applyThemeColors);
-  themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   const resizeHandler = () => applyResponsiveCamera(false);
   window.addEventListener('resize', resizeHandler);
-  const io = new IntersectionObserver((entries) => { inView = entries.some((e) => e.isIntersecting); }, { threshold: 0.05 });
+  const io = new IntersectionObserver((e) => { inView = e.some((x) => x.isIntersecting); }, { threshold: 0.05 });
   io.observe(stage);
 
   const modeBtns = document.querySelectorAll('[data-fmode]');
@@ -785,10 +576,10 @@ export function mountOSFWVault() {
     btn.onclick = () => {
       fmode = btn.dataset.fmode;
       modeBtns.forEach((b) => b.classList.toggle('active', b === btn));
-      const c = fmode === 'ddos' ? 0xf43f5e : (fmode === 'docker' ? 0x10b981 : (isDarkTheme() ? 0x60a5fa : 0x0b57d0));
-      shieldShaderMat.uniforms.uColor.value.setHex(c);
-      shieldWireMat.color.setHex(c);
-      coneMat.uniforms.uColor.value.setHex(c);
+      const col = fmode === 'ddos' ? 0xf43f5e : (fmode === 'docker' ? 0x10b981 : 0x38bdf8);
+      barrierMat.uniforms.uColor.value.setHex(col);
+      coreGlow.color.setHex(col);
+      bloomPass.strength = fmode === 'ddos' ? 0.68 : 0.55;
     };
   });
   const camBtns = document.querySelectorAll('[data-fcam]');
@@ -821,76 +612,59 @@ export function mountOSFWVault() {
     if (!paused) {
       tick++;
       const t = tick * 0.016;
-      hitElapsed += 0.028;
-      shieldShaderMat.uniforms.uTime.value = t;
-      shieldShaderMat.uniforms.uHitTime.value = hitElapsed;
-      vaultGroup.position.y = 2.04 + Math.sin(t * 1.1) * 0.09;
-      hexGroup.rotation.y += 0.004;
-      crystal.rotation.y -= 0.011;
-      crystal.rotation.x = Math.sin(t * 0.8) * 0.22;
-      innerCage.rotation.y += 0.006;
-      crystalMat.emissiveIntensity = 1.15 + Math.sin(t * 2.4) * 0.24 + (fmode === 'ddos' ? 0.4 : 0);
-      gyro1.rotation.z += 0.01;
-      gyro1.rotation.x = 0.45 + Math.sin(t * 0.5) * 0.18;
-      gyro2.rotation.y -= 0.0085;
-      gyro2.rotation.z = Math.cos(t * 0.42) * 0.3;
-      shieldWire.rotation.y -= 0.002;
-      rackGroup.rotation.y += 0.0018;
+      hitTime += 0.032;
+      barrierMat.uniforms.uTime.value = t;
+      barrierMat.uniforms.uHitTime.value = hitTime;
+      vault.position.y = 1.9 + Math.sin(t * 1.15) * 0.08;
+      ringA.rotation.z += 0.008;
+      ringA.rotation.x = 0.25 + Math.sin(t * 0.6) * 0.18;
+      ringB.rotation.y -= 0.007;
+      ringBGlow.rotation.y -= 0.007;
+      core.rotation.y += 0.016;
+      core.rotation.x = Math.sin(t * 0.9) * 0.3;
+      coreMat.emissiveIntensity = 1.7 + Math.sin(t * 2.8) * 0.35 + (fmode === 'ddos' ? 0.5 : 0);
 
       fiberBeads.forEach((fb) => {
-        fb.offset = (fb.offset + (fmode === 'docker' ? fb.speed * 1.85 : fb.speed)) % 1;
+        fb.offset = (fb.offset + (fmode === 'docker' ? fb.speed * 1.9 : fb.speed)) % 1;
         fb.curve.getPoint(fb.offset, fb.bead.position);
       });
 
-      const spArr = sparkGeo.attributes.position.array;
-      for (let i = 0; i < SPARK_COUNT; i++) {
-        if (sparkLife[i] > 0) {
-          spArr[i * 3] += sparkVel[i].x;
-          spArr[i * 3 + 1] += sparkVel[i].y;
-          spArr[i * 3 + 2] += sparkVel[i].z;
-          sparkVel[i].y -= 0.004;
-          sparkLife[i] -= 0.035;
-          if (sparkLife[i] <= 0) spArr[i * 3 + 1] = -50;
+      const sp = sGeo.attributes.position.array;
+      for (let i = 0; i < SPARKS; i++) {
+        if (sLife[i] > 0) {
+          sp[i * 3] += sVel[i].x; sp[i * 3 + 1] += sVel[i].y; sp[i * 3 + 2] += sVel[i].z;
+          sVel[i].y -= 0.004; sLife[i] -= 0.038;
+          if (sLife[i] <= 0) sp[i * 3 + 1] = -50;
         }
       }
-      sparkGeo.attributes.position.needsUpdate = true;
+      sGeo.attributes.position.needsUpdate = true;
 
-      if (Math.random() < (fmode === 'ddos' ? 0.58 : (fmode === 'docker' ? 0.24 : 0.18)) && packets.length < 44) spawnPacket();
+      if (Math.random() < (fmode === 'ddos' ? 0.6 : (fmode === 'docker' ? 0.25 : 0.2)) && packets.length < 44) spawnPacket();
 
       for (let i = packets.length - 1; i >= 0; i--) {
         const p = packets[i];
         if (!p.deflected) {
           p.t += p.speed;
           if (p.t >= 1) { scene.remove(p.mesh); packets.splice(i, 1); continue; }
-          p.curve.getPoint(p.t, tmpPos);
-          p.mesh.position.copy(tmpPos);
-          const d = tmpPos.distanceTo(vaultCenter);
-          if (p.hostile && d <= 2.34) {
+          p.curve.getPoint(p.t, tmp);
+          p.mesh.position.copy(tmp);
+          const d = tmp.distanceTo(vaultCenter);
+          if (p.hostile && d <= 2.15) {
             p.deflected = true;
-            p.vel.copy(tmpPos).sub(vaultCenter).normalize().multiplyScalar(0.11);
+            p.vel.copy(tmp).sub(vaultCenter).normalize().multiplyScalar(0.11);
             p.vel.y += 0.04;
-            spawnRipple(tmpPos);
-            emitSparks(tmpPos, fmode === 'ddos' ? 16 : 9);
-            shieldShaderMat.uniforms.uHitPos.value.copy(tmpPos).sub(vaultGroup.position);
-            hitElapsed = 0.0;
-          } else if (!p.hostile && d <= 0.85) {
+            burst(tmp, fmode === 'ddos' ? 18 : 10);
+            barrierMat.uniforms.uHitPos.value.copy(tmp).sub(vault.position);
+            hitTime = 0;
+          } else if (!p.hostile && d <= 0.72) {
             scene.remove(p.mesh); packets.splice(i, 1);
           }
         } else {
           p.mesh.position.add(p.vel);
-          p.vel.y -= 0.003;
-          p.life -= 0.04;
+          p.vel.y -= 0.003; p.life -= 0.042;
           p.mesh.scale.setScalar(Math.max(0.01, p.life));
           if (p.life <= 0) { scene.remove(p.mesh); packets.splice(i, 1); }
         }
-      }
-
-      for (let j = ripples.length - 1; j >= 0; j--) {
-        const rp = ripples[j];
-        rp.scale += 0.18; rp.life -= 0.045;
-        rp.mesh.scale.setScalar(rp.scale);
-        rp.mat.opacity = Math.max(0, rp.life);
-        if (rp.life <= 0) { scene.remove(rp.mesh); rp.mat.dispose(); ripples.splice(j, 1); }
       }
 
       if (tick % 24 === 0) {
@@ -906,14 +680,12 @@ export function mountOSFWVault() {
 
   activeCleanup = () => {
     cancelAnimationFrame(raf);
-    themeObs.disconnect();
     io.disconnect();
     window.removeEventListener('resize', resizeHandler);
     controls.dispose();
     envTex.dispose();
     pmrem.dispose();
     packets.forEach((p) => scene.remove(p.mesh));
-    ripples.forEach((r) => { scene.remove(r.mesh); r.mat.dispose(); });
     composer.dispose();
     renderer.dispose();
   };
