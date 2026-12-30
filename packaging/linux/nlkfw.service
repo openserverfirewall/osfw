@@ -1,0 +1,20 @@
+[Unit]
+Description=nlkfw Cross-Platform Stateful Firewall & IPS
+After=network-online.target nftables.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/nlkfw daemon --config /etc/nlkfw/nlkfw.yaml --state /var/lib/nlkfw/state.json --audit /var/log/nlkfw/audit.jsonl --socket /var/run/nlkfw/admin.sock
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/nlkfw /var/run/nlkfw /var/log/nlkfw
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_DAC_READ_SEARCH CAP_CHOWN
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW CAP_DAC_READ_SEARCH CAP_CHOWN
+
+[Install]
+WantedBy=multi-user.target

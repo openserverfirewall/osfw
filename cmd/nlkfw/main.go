@@ -1,24 +1,30 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/nlksoft/nlkfw/internal/audit"
+	"github.com/nlksoft/nlkfw/internal/core"
+	linuxfw "github.com/nlksoft/nlkfw/internal/firewall/linux"
+	"github.com/nlksoft/nlkfw/internal/ipc"
 	"github.com/nlksoft/nlkfw/internal/policy"
 	"github.com/nlksoft/nlkfw/internal/store"
 	"github.com/nlksoft/nlkfw/internal/updater"
 	"github.com/nlksoft/nlkfw/internal/whitelist"
 )
 
-const Version = "0.1.0-m1"
+const Version = "0.2.0-m2"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -38,6 +44,12 @@ func main() {
 		err = cmdAudit(os.Args[2:])
 	case "update":
 		err = cmdUpdate(os.Args[2:])
+	case "daemon":
+		err = cmdDaemon(os.Args[2:])
+	case "confirm":
+		err = cmdConfirm(os.Args[2:])
+	case "csf":
+		err = cmdCSF(os.Args[2:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -48,7 +60,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|config|import|audit|update> [args]")
+	fmt.Fprintln(os.Stderr, "usage: nlkfw <version|config|import|audit|update|daemon|confirm|csf> [args]")
 }
 
 func printOut(v any, asJSON bool) error {
@@ -281,4 +293,98 @@ func cmdUpdate(args []string) error {
 	default:
 		return fmt.Errorf("unknown update subcommand %q", sub)
 	}
+}
+
+func cmdDaemon(args []string) error {
+	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
+	cfgPath := fs.String("config", "/etc/nlkfw/nlkfw.yaml", "policy YAML path")
+	statePath := fs.String("state", "/var/lib/nlkfw/state.json", "state file path")
+	auditPath := fs.String("audit", "/var/log/nlkfw/audit.jsonl", "audit JSONL path")
+	sockPath := fs.String("socket", "/var/run/nlkfw/admin.sock", "Unix IPC socket path")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	eff, err := policy.Load(*cfgPath)
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(*statePath)
+	if err != nil {
+		return err
+	}
+	al, err := audit.Open(*auditPath)
+	if err != nil {
+		return err
+	}
+	defer al.Close()
+
+	drv := linuxfw.NewNftDriver("nft", eff.Policy.Mode, false)
+	if eff.Policy.Mode == "csf_coexist" {
+		drv = linuxfw.NewCsfDriver("/usr/sbin/csf", "/var/lib/csf/lock", nil)
+	}
+	d, err := core.NewDaemon(eff, drv, st, al)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := d.Start(ctx); err != nil {
+		return err
+	}
+	defer d.Stop()
+
+	if eff.Policy.IPC.Enabled && *sockPath != "" {
+		srv := ipc.NewServer(*sockPath, d, []uint32{0}, nil)
+		go func() {
+			if err := srv.ListenAndServeUnix(ctx); err != nil {
+				fmt.Fprintf(os.Stderr, "ipc error: %v\n", err)
+			}
+		}()
+	}
+	fmt.Printf("nlkfw %s started (mode=%s, dry_run=%v)\n", Version, eff.Policy.Mode, eff.Policy.DryRun)
+	<-ctx.Done()
+	return nil
+}
+
+func cmdConfirm(args []string) error {
+	fs := flag.NewFlagSet("confirm", flag.ContinueOnError)
+	statePath := fs.String("state", "/var/lib/nlkfw/state.json", "state file path")
+	id := fs.String("id", "", "optional pending change id")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	st, err := store.Open(*statePath)
+	if err != nil {
+		return err
+	}
+	pc := st.Get().PendingConfirm
+	if pc == nil {
+		fmt.Println("no pending policy confirmation")
+		return nil
+	}
+	if *id != "" && pc.ID != *id {
+		return fmt.Errorf("confirm id mismatch: got %q want %q", *id, pc.ID)
+	}
+	if err := st.Update(func(s *store.State) error {
+		s.PendingConfirm = nil
+		return nil
+	}); err != nil {
+		return err
+	}
+	fmt.Printf("confirmed pending policy %s\n", pc.ID)
+	return nil
+}
+
+func cmdCSF(args []string) error {
+	if len(args) < 1 || args[0] != "check-csget" {
+		return fmt.Errorf("usage: nlkfw csf check-csget [--dir /etc/csf]")
+	}
+	fs := flag.NewFlagSet("csf check-csget", flag.ContinueOnError)
+	dir := fs.String("dir", "/etc/csf", "CSF configuration directory")
+	asJSON := fs.Bool("json", false, "output JSON")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	active, warn := linuxfw.CheckCsgetStatus(*dir)
+	return printOut(map[string]any{"csget_active": active, "warning": warn}, *asJSON)
 }
